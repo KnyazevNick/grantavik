@@ -18,4 +18,4 @@ database_url = URL.create(
 )
 
 engine = create_engine(database_url)
-SessionFactory = sessionmaker(bind=engine)
+SessionFactory = sessionmaker(bind=engine)  # pylint: disable=invalid-name
