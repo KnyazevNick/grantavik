@@ -33,6 +33,12 @@ class TemporaryAndNewPasswordsAreSameError(Exception):
 class RoleAlreadyAssignedError(Exception):
     pass
 
+class ManagerCanNotHaveManagerError(Exception):
+    pass
+
+class InvalidManagerError(Exception):
+    pass
+
 class ResourceAlreadyExistsError(Exception):
     pass
 
@@ -366,3 +372,26 @@ def get_requester_requests(user_id: int) -> list:
     with SessionFactory() as session:
         statement = select(AccessRequest).where(AccessRequest.requester_id == user_id)
         return session.scalars(statement).all()
+
+
+def set_user_manager(user_id, manager_id):
+
+    if user_id == manager_id:
+        raise ValueError("a user cannot be their own manager")
+
+    with SessionFactory() as session:
+        user = session.get(User, user_id)
+        manager = session.get(User, manager_id)
+        if user is None or manager is None:
+            raise IncorrectUserIDError
+
+        manager_roles = get_user_role_names(manager_id)
+        if "manager" not in manager_roles:
+            raise InvalidManagerError
+
+        user_roles = get_user_role_names(user_id)
+        if "manager" in user_roles:
+            raise ManagerCanNotHaveManagerError
+
+        user.manager_id = manager_id
+        session.commit()
