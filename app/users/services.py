@@ -57,6 +57,7 @@ STATUS_4 = "access_granted!"
 
 
 def create_globalhead(user: UserLogin, secret: str) -> UserRead:
+
     if not settings.bootstrap_secret:
         raise ValueError("Bootstrap authorization failed")
 
@@ -145,6 +146,7 @@ def get_user_role_names(user_id: int) -> list[str]:
 
 
 def add_user_role_in_session(session: Session, user_id: int, role_id: int) -> None:
+
     new_role = UserRole(
         user_id=user_id,
         role_id=role_id,
@@ -170,6 +172,7 @@ def assign_role(user_id: int, role_id: int) -> None:
 
 
 def get_role_by_name(role_name: str) -> RoleRead | None:
+
     with SessionFactory() as session:
         statement = (
             select(Role)
@@ -180,6 +183,7 @@ def get_role_by_name(role_name: str) -> RoleRead | None:
 
 
 def check_user(credentials: UserLogin) -> UserRead | None:
+
     with SessionFactory() as session:
         statement = select(User).where(User.username == credentials.username)
         user = session.scalar(statement)
@@ -221,6 +225,7 @@ def create_user_with_role(
     password: str,
     role_name: str,
     ) -> UserRead:
+
     password_hash = hash_password(password)
 
     with SessionFactory() as session:
@@ -259,6 +264,7 @@ def create_user_with_role(
 
 
 def change_temporary_password(data: ChangeTemporaryPasswordRequest) -> bool:
+
     with SessionFactory() as session:
         statement = (
             select(User)
@@ -289,6 +295,7 @@ def change_temporary_password(data: ChangeTemporaryPasswordRequest) -> bool:
 
 
 def create_resource(resource_scheme: ResourceCreate) -> None:
+
     with SessionFactory() as session:
         owner = get_user_by_id(resource_scheme.owner_id)
         if owner is None:
@@ -312,6 +319,7 @@ def create_resource(resource_scheme: ResourceCreate) -> None:
 
 
 def can_create_resource(roles: list[str]) -> bool:
+
     if "it_admin" in roles or "global_head" in roles:
         return True
 
@@ -319,6 +327,7 @@ def can_create_resource(roles: list[str]) -> bool:
 
 
 def get_resources() -> list:
+
     with SessionFactory() as session:
         statement = select(Resource).order_by(Resource.id)
         resources = session.scalars(statement).all()
@@ -326,12 +335,14 @@ def get_resources() -> list:
 
 
 def get_resource_name_by_id(resource_id: int) -> str | None:
+
     with SessionFactory() as session:
         statement = select(Resource.name).where(Resource.id == resource_id)
         return session.scalar(statement)
 
 
 def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> int:
+
     resource_check = get_resource_name_by_id(request.resource_id)
     if resource_check is None:
         raise ResourceNotFoundError
@@ -364,11 +375,13 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
 
 
 def get_recipient_requests(user_id: int) -> list:
+
     with SessionFactory() as session:
         statement = select(AccessRequest).where(AccessRequest.recipient_id == user_id)
         return session.scalars(statement).all()
 
 def get_requester_requests(user_id: int) -> list:
+
     with SessionFactory() as session:
         statement = select(AccessRequest).where(AccessRequest.requester_id == user_id)
         return session.scalars(statement).all()
