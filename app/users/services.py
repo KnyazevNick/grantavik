@@ -157,6 +157,13 @@ def add_user_role_in_session(session: Session, user_id: int, role_id: int) -> No
 def assign_role(user_id: int, role_id: int) -> None:
     """CREATES SESSION and assign role to user"""
     with SessionFactory() as session:
+        if get_role_name_by_id(role_id) == "manager":
+            user = session.get(User, user_id)
+            if user is None:
+                raise IncorrectUserIDError("user not found")
+
+            user.manager_id = None
+
         try:
             add_user_role_in_session(session, user_id, role_id)
             session.commit()
@@ -174,12 +181,17 @@ def assign_role(user_id: int, role_id: int) -> None:
 def get_role_by_name(role_name: str) -> RoleRead | None:
 
     with SessionFactory() as session:
-        statement = (
-            select(Role)
-            .where(Role.name == role_name)
-        )
+        statement = select(Role).where(Role.name == role_name)
         role = session.scalar(statement)
         return RoleRead.model_validate(role)
+
+
+def get_role_name_by_id(role_id: int) -> str | None:
+
+    with SessionFactory() as session:
+        statement = select(Role).where(Role.id == role_id)
+        role_name = session.scalar(statement)
+        return role_name
 
 
 def check_user(credentials: UserLogin) -> UserRead | None:
