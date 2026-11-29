@@ -189,7 +189,7 @@ def get_role_by_name(role_name: str) -> RoleRead | None:
 def get_role_name_by_id(role_id: int) -> str | None:
 
     with SessionFactory() as session:
-        statement = select(Role).where(Role.id == role_id)
+        statement = select(Role.name).where(Role.id == role_id)
         role_name = session.scalar(statement)
         return role_name
 
