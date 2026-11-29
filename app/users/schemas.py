@@ -75,3 +75,7 @@ class AccessRequestCreate(BaseModel):
     reason: str = Field(min_length=10)
 
     duration_days: int = Field(default=90, gt=0, le=365)
+
+
+class SetManagerRequest(BaseModel):
+    manager_id: int
