@@ -249,11 +249,11 @@ def assign_manager_to_user(
             ) from error
     except InvalidManagerError as error:
         raise HTTPException(
-            status_code=404,
+            status_code=400,
             detail=f"a user with id {data.manager_id} doesn't have manager role"
             ) from error
     except ManagerCanNotHaveManagerError as error:
         raise HTTPException(
-            status_code=404,
+            status_code=400,
             detail="manager can not have manager"
         ) from error
