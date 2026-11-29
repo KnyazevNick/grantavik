@@ -330,7 +330,7 @@ def create_resource(resource_scheme: ResourceCreate) -> None:
         session.commit()
 
 
-def can_create_resource(roles: list[str]) -> bool:
+def user_itadmin_or_gh_check(roles: list[str]) -> bool:
 
     if "it_admin" in roles or "global_head" in roles:
         return True

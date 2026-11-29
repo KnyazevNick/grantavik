@@ -11,7 +11,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 check_user,
                                 can_create_user_with_role, create_user_with_role,
                                 change_temporary_password, get_role_by_name, assign_role,
-                                create_resource, can_create_resource, get_resources,
+                                create_resource, user_itadmin_or_gh_check, get_resources,
                                 create_request_for_myself,
                                 get_recipient_requests, get_requester_requests,
                                 )
@@ -186,7 +186,7 @@ def add_resource_to_db(
     current_user: UserRead = Depends(get_current_user)
 ) -> None:
     current_user_roles = get_user_role_names(current_user.id)
-    can_create = can_create_resource(current_user_roles)
+    can_create = user_itadmin_or_gh_check(current_user_roles)
     if can_create is False:
         raise HTTPException(
             status_code=403,
