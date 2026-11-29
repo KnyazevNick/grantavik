@@ -6,19 +6,22 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreated,
                                TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
                                AccessRequestCreate,
+                               SetManagerRequest,
                                )
 from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
                                 check_user,
                                 can_create_user_with_role, create_user_with_role,
                                 change_temporary_password, get_role_by_name, assign_role,
-                                create_resource, can_create_resource, get_resources,
+                                create_resource, user_itadmin_or_gh_check, get_resources,
                                 create_request_for_myself,
                                 get_recipient_requests, get_requester_requests,
+                                set_user_manager,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
                                 IncorrectUserIDError, ResourceNotFoundError,
                                 TemporaryAndNewPasswordsAreSameError, TemporaryPasswordExpiredError,
+                                InvalidManagerError, ManagerCanNotHaveManagerError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -186,7 +189,7 @@ def add_resource_to_db(
     current_user: UserRead = Depends(get_current_user)
 ) -> None:
     current_user_roles = get_user_role_names(current_user.id)
-    can_create = can_create_resource(current_user_roles)
+    can_create = user_itadmin_or_gh_check(current_user_roles)
     if can_create is False:
         raise HTTPException(
             status_code=403,
@@ -218,3 +221,39 @@ def get_users_requests(user: UserRead = Depends(get_current_user)):
     requests_recipient = get_recipient_requests(user.id)
     requests_requester = get_requester_requests(user.id)
     return {"recipient": requests_recipient, "requester": requests_requester}
+
+
+@grantavik.patch('/users/{user_id}/manager', status_code=204)
+def assign_manager_to_user(
+    user_id: int,
+    data: SetManagerRequest,
+    current_user: UserRead = Depends(get_current_user)
+)-> None:
+    can_assign = user_itadmin_or_gh_check(roles=get_user_role_names(current_user.id))
+    if can_assign is False:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be it_admin or global head to do this"
+            )
+    try:
+        set_user_manager(user_id, data.manager_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="a user can not be their own manager"
+            ) from error
+    except IncorrectUserIDError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="incorrent user or manager id"
+            ) from error
+    except InvalidManagerError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=f"a user with id {data.manager_id} doesn't have manager role"
+            ) from error
+    except ManagerCanNotHaveManagerError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="manager can not have manager"
+        ) from error

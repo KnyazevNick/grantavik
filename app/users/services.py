@@ -33,6 +33,12 @@ class TemporaryAndNewPasswordsAreSameError(Exception):
 class RoleAlreadyAssignedError(Exception):
     pass
 
+class ManagerCanNotHaveManagerError(Exception):
+    pass
+
+class InvalidManagerError(Exception):
+    pass
+
 class ResourceAlreadyExistsError(Exception):
     pass
 
@@ -51,6 +57,7 @@ STATUS_4 = "access_granted!"
 
 
 def create_globalhead(user: UserLogin, secret: str) -> UserRead:
+
     if not settings.bootstrap_secret:
         raise ValueError("Bootstrap authorization failed")
 
@@ -139,6 +146,7 @@ def get_user_role_names(user_id: int) -> list[str]:
 
 
 def add_user_role_in_session(session: Session, user_id: int, role_id: int) -> None:
+
     new_role = UserRole(
         user_id=user_id,
         role_id=role_id,
@@ -149,6 +157,13 @@ def add_user_role_in_session(session: Session, user_id: int, role_id: int) -> No
 def assign_role(user_id: int, role_id: int) -> None:
     """CREATES SESSION and assign role to user"""
     with SessionFactory() as session:
+        if get_role_name_by_id(role_id) == "manager":
+            user = session.get(User, user_id)
+            if user is None:
+                raise IncorrectUserIDError("user not found")
+
+            user.manager_id = None
+
         try:
             add_user_role_in_session(session, user_id, role_id)
             session.commit()
@@ -164,16 +179,23 @@ def assign_role(user_id: int, role_id: int) -> None:
 
 
 def get_role_by_name(role_name: str) -> RoleRead | None:
+
     with SessionFactory() as session:
-        statement = (
-            select(Role)
-            .where(Role.name == role_name)
-        )
+        statement = select(Role).where(Role.name == role_name)
         role = session.scalar(statement)
         return RoleRead.model_validate(role)
 
 
+def get_role_name_by_id(role_id: int) -> str | None:
+
+    with SessionFactory() as session:
+        statement = select(Role.name).where(Role.id == role_id)
+        role_name = session.scalar(statement)
+        return role_name
+
+
 def check_user(credentials: UserLogin) -> UserRead | None:
+
     with SessionFactory() as session:
         statement = select(User).where(User.username == credentials.username)
         user = session.scalar(statement)
@@ -215,6 +237,7 @@ def create_user_with_role(
     password: str,
     role_name: str,
     ) -> UserRead:
+
     password_hash = hash_password(password)
 
     with SessionFactory() as session:
@@ -253,6 +276,7 @@ def create_user_with_role(
 
 
 def change_temporary_password(data: ChangeTemporaryPasswordRequest) -> bool:
+
     with SessionFactory() as session:
         statement = (
             select(User)
@@ -283,6 +307,7 @@ def change_temporary_password(data: ChangeTemporaryPasswordRequest) -> bool:
 
 
 def create_resource(resource_scheme: ResourceCreate) -> None:
+
     with SessionFactory() as session:
         owner = get_user_by_id(resource_scheme.owner_id)
         if owner is None:
@@ -305,7 +330,8 @@ def create_resource(resource_scheme: ResourceCreate) -> None:
         session.commit()
 
 
-def can_create_resource(roles: list[str]) -> bool:
+def user_itadmin_or_gh_check(roles: list[str]) -> bool:
+
     if "it_admin" in roles or "global_head" in roles:
         return True
 
@@ -313,6 +339,7 @@ def can_create_resource(roles: list[str]) -> bool:
 
 
 def get_resources() -> list:
+
     with SessionFactory() as session:
         statement = select(Resource).order_by(Resource.id)
         resources = session.scalars(statement).all()
@@ -320,12 +347,14 @@ def get_resources() -> list:
 
 
 def get_resource_name_by_id(resource_id: int) -> str | None:
+
     with SessionFactory() as session:
         statement = select(Resource.name).where(Resource.id == resource_id)
         return session.scalar(statement)
 
 
 def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> int:
+
     resource_check = get_resource_name_by_id(request.resource_id)
     if resource_check is None:
         raise ResourceNotFoundError
@@ -358,11 +387,36 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
 
 
 def get_recipient_requests(user_id: int) -> list:
+
     with SessionFactory() as session:
         statement = select(AccessRequest).where(AccessRequest.recipient_id == user_id)
         return session.scalars(statement).all()
 
 def get_requester_requests(user_id: int) -> list:
+
     with SessionFactory() as session:
         statement = select(AccessRequest).where(AccessRequest.requester_id == user_id)
         return session.scalars(statement).all()
+
+
+def set_user_manager(user_id, manager_id):
+
+    if user_id == manager_id:
+        raise ValueError("a user cannot be their own manager")
+
+    with SessionFactory() as session:
+        user = session.get(User, user_id)
+        manager = session.get(User, manager_id)
+        if user is None or manager is None:
+            raise IncorrectUserIDError
+
+        manager_roles = get_user_role_names(manager_id)
+        if "manager" not in manager_roles:
+            raise InvalidManagerError
+
+        user_roles = get_user_role_names(user_id)
+        if "manager" in user_roles:
+            raise ManagerCanNotHaveManagerError
+
+        user.manager_id = manager_id
+        session.commit()
