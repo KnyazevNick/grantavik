@@ -359,27 +359,21 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
     if resource_check is None:
         raise ResourceNotFoundError
 
+    user_roles = get_user_role_names(creator_id)
+    if "manager" in user_roles:
+        request_status = STATUS_2
+    else:
+        request_status = STATUS_1
+
     with SessionFactory() as session:
-        #if not manager:
         access_request = AccessRequest(
             resource_id=request.resource_id,
             reason=request.reason,
             duration_days=request.duration_days,
-            status=STATUS_1,
+            status=request_status,
             requester_id=creator_id,
             recipient_id=creator_id,
         )
-        #if manager:
-        user_roles = get_user_role_names(creator_id)
-        if "manager" in user_roles:
-            access_request = AccessRequest(
-                resource_id=request.resource_id,
-                reason=request.reason,
-                duration_days=request.duration_days,
-                status=STATUS_2,
-                requester_id=creator_id,
-                recipient_id=creator_id,
-            )
 
         session.add(access_request)
         session.commit()
