@@ -39,6 +39,15 @@ class ManagerCanNotHaveManagerError(Exception):
 class InvalidManagerError(Exception):
     pass
 
+class CanNotApproveAnothersRequestError(Exception):
+    pass
+
+class RequestNotFoundError(Exception):
+    pass
+
+class InvalidRequestStatusError(Exception):
+    pass
+
 class ResourceAlreadyExistsError(Exception):
     pass
 
@@ -378,6 +387,30 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         session.add(access_request)
         session.commit()
         return access_request.id
+
+
+def approve_by_manager(request_id: int, manager_id: int) -> None:
+
+    user_roles = get_user_role_names(manager_id)
+    if "manager" not in user_roles:
+        raise InvalidManagerError("you are not manager")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+        statement_for_recipient = select(User).where(User.id == request.recipient_id)
+        recipient = session.scalar(statement_for_recipient)
+
+        if recipient.manager_id != manager_id:
+            raise CanNotApproveAnothersRequestError("you are not manager of recipient")
+
+        if request.status != STATUS_1:
+            raise InvalidRequestStatusError("request is not waiting for manager approval")
+
+        request.status = STATUS_2
+        session.commit()
 
 
 def get_recipient_requests(user_id: int) -> list:
