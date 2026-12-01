@@ -15,13 +15,14 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 create_resource, user_itadmin_or_gh_check, get_resources,
                                 create_request_for_myself,
                                 get_recipient_requests, get_requester_requests,
-                                set_user_manager,
+                                set_user_manager, approve_by_manager,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
                                 IncorrectUserIDError, ResourceNotFoundError,
                                 TemporaryAndNewPasswordsAreSameError, TemporaryPasswordExpiredError,
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
+                                RequestNotFoundError, InvalidRequestStatusError, CanNotApproveAnothersRequestError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -257,3 +258,34 @@ def assign_manager_to_user(
             status_code=400,
             detail="manager can not have manager"
         ) from error
+
+
+@grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)
+def approve_request_by_manager(
+    request_id: int,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        approve_by_manager(request_id, user.id)
+    except InvalidManagerError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not manager"
+            ) from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="request not found"
+            ) from error
+
+    except CanNotApproveAnothersRequestError as error:
+        raise HTTPException(status_code=403,
+                            detail="can not approve another's request"
+                            ) from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need managers approval"
+            ) from error

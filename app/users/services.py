@@ -389,9 +389,9 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         return access_request.id
 
 
-def approve_by_manager(request_id: int, manager_id: int) -> None:
+def approve_by_manager(request_id: int, user_id: int) -> None:
 
-    user_roles = get_user_role_names(manager_id)
+    user_roles = get_user_role_names(user_id)
     if "manager" not in user_roles:
         raise InvalidManagerError("you are not manager")
 
@@ -403,7 +403,7 @@ def approve_by_manager(request_id: int, manager_id: int) -> None:
         statement_for_recipient = select(User).where(User.id == request.recipient_id)
         recipient = session.scalar(statement_for_recipient)
 
-        if recipient.manager_id != manager_id:
+        if recipient.manager_id != user_id:
             raise CanNotApproveAnothersRequestError("you are not manager of recipient")
 
         if request.status != STATUS_1:
