@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.users.schemas import (UserLogin, UserRead,
                                ChangeTemporaryPasswordRequest, RoleRead,
                                ResourceCreate, AccessRequestCreate,
-                               ChangeResourceOwner, ResourceModel,
+                               ChangeResourceOwner,
                                )
 
 from app.users.passwords import hash_password, verify_password
