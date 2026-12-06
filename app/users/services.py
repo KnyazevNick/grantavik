@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.users.schemas import (UserLogin, UserRead,
                                ChangeTemporaryPasswordRequest, RoleRead,
                                ResourceCreate, AccessRequestCreate,
+                               ChangeResourceOwner, ResourceModel,
                                )
 
 from app.users.passwords import hash_password, verify_password
@@ -339,6 +340,24 @@ def create_resource(resource_scheme: ResourceCreate) -> None:
         session.commit()
 
 
+def change_resource_owner(change_scheme: ChangeResourceOwner) -> None:
+
+    new_owner = get_user_by_id(change_scheme.new_owner_id)
+    if new_owner is None:
+        raise IncorrectUserIDError
+
+    with SessionFactory() as session:
+        resource = session.get(Resource, change_scheme.resource_id)
+        if resource is None:
+            raise ResourceNotFoundError
+        resource.owner_id = change_scheme.new_owner_id
+        new_owner_roles = get_user_role_names(new_owner.id)
+        if "resource_owner" not in new_owner_roles:
+            owner_role = get_role_by_name("resource_owner")
+            add_user_role_in_session(session, new_owner.id, owner_role.id)
+        session.commit()
+
+
 def user_itadmin_or_gh_check(roles: list[str]) -> bool:
 
     if "it_admin" in roles or "global_head" in roles:
@@ -353,6 +372,13 @@ def get_resources() -> list:
         statement = select(Resource).order_by(Resource.id)
         resources = session.scalars(statement).all()
         return resources
+
+
+def get_resource_by_id(resource_id) -> Resource | None:
+
+    with SessionFactory() as session:
+        statement = select(Resource).where(Resource.id == resource_id)
+        return session.scalar(statement)
 
 
 def get_resource_name_by_id(resource_id: int) -> str | None:
