@@ -71,6 +71,8 @@ class ChangeResourceOwner(BaseModel):
 
     new_owner_id: int
 
+class SetOwnerRequest(BaseModel):
+    new_owner_id: int
 
 class AccessRequestCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
