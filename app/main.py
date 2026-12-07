@@ -7,6 +7,7 @@ from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreat
                                TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
                                AccessRequestCreate,
                                SetManagerRequest,
+                               SetOwnerRequest, ChangeResourceOwner,
                                )
 from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
                                 check_user,
@@ -15,13 +16,16 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 create_resource, user_itadmin_or_gh_check, get_resources,
                                 create_request_for_myself,
                                 get_recipient_requests, get_requester_requests,
-                                set_user_manager,
+                                set_user_manager, approve_by_manager,
+                                change_resource_owner,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
                                 IncorrectUserIDError, ResourceNotFoundError,
                                 TemporaryAndNewPasswordsAreSameError, TemporaryPasswordExpiredError,
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
+                                RequestNotFoundError, InvalidRequestStatusError,
+                                CanNotApproveAnothersRequestError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -257,3 +261,56 @@ def assign_manager_to_user(
             status_code=400,
             detail="manager can not have manager"
         ) from error
+
+
+@grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)
+def approve_request_by_manager(
+    request_id: int,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        approve_by_manager(request_id, user.id)
+    except InvalidManagerError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not manager"
+            ) from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="request not found"
+            ) from error
+
+    except CanNotApproveAnothersRequestError as error:
+        raise HTTPException(status_code=403,
+                            detail="can not approve another's request"
+                            ) from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need managers approval"
+            ) from error
+
+
+@grantavik.patch('/resources/{resource_id}/owner', status_code=204)
+def change_resource_owner_endpoint(
+    resource_id: int,
+    data: SetOwnerRequest,
+    user: UserRead = Depends(get_current_user),
+) -> None:
+    if user_itadmin_or_gh_check(user.id) is False:
+        raise HTTPException(status_code=403, detail="you are not IT admin or global head")
+
+    scheme = ChangeResourceOwner(
+        resource_id=resource_id,
+        new_owner_id=data.new_owner_id,
+    )
+    try:
+        change_resource_owner(scheme)
+    except ResourceNotFoundError as error:
+        raise HTTPException(status_code=404, detail="resource not found") from error
+
+    except IncorrectUserIDError as error:
+        raise HTTPException(status_code=404, detail="incorrect user id") from error
