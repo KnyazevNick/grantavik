@@ -40,6 +40,9 @@ class ManagerCanNotHaveManagerError(Exception):
 class InvalidManagerError(Exception):
     pass
 
+class InvalidResourceOwnerError(Exception):
+    pass
+
 class CanNotApproveAnothersRequestError(Exception):
     pass
 
@@ -436,6 +439,30 @@ def approve_by_manager(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for manager approval")
 
         request.status = STATUS_2
+        session.commit()
+
+
+def approve_by_resource_owner(request_id: int, user_id: int) -> None:
+
+    user_roles = get_user_role_names(user_id)
+    if "resource_owner" not in user_roles:
+        raise InvalidResourceOwnerError("you are not resource owner")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+        statement_for_resource = select(Resource).where(Resource.id == request.resource_id)
+        resource = session.scalar(statement_for_resource)
+
+        if resource.owner_id != user_id:
+            raise CanNotApproveAnothersRequestError("you are not owner of this resource")
+
+        if request.status != STATUS_2:
+            raise InvalidRequestStatusError("request is not waiting for resource owner approval")
+
+        request.status = STATUS_3
         session.commit()
 
 
