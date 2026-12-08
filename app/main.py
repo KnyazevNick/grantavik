@@ -17,7 +17,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 create_request_for_myself,
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
-                                change_resource_owner,
+                                change_resource_owner, approve_by_resource_owner,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -25,7 +25,7 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 TemporaryAndNewPasswordsAreSameError, TemporaryPasswordExpiredError,
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
                                 RequestNotFoundError, InvalidRequestStatusError,
-                                CanNotApproveAnothersRequestError,
+                                CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -283,14 +283,47 @@ def approve_request_by_manager(
             ) from error
 
     except CanNotApproveAnothersRequestError as error:
-        raise HTTPException(status_code=403,
-                            detail="can not approve another's request"
-                            ) from error
+        raise HTTPException(
+            status_code=403,
+            detail="can not approve another's request"
+            ) from error
 
     except InvalidRequestStatusError as error:
         raise HTTPException(
             status_code=409,
             detail="request doesn't need managers approval"
+            ) from error
+
+
+@grantavik.patch('/access/request/{request_id}/approve/resource_owner', status_code=204)
+def approve_request_by_resource_owner(
+    request_id: int,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        approve_by_resource_owner(request_id, user.id)
+    except InvalidResourceOwnerError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not resource owner"
+            ) from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="resource not found"
+            ) from error
+
+    except CanNotApproveAnothersRequestError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not owner of resource in request"
+            ) from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need resource owners approval"
             ) from error
 
 
@@ -300,7 +333,7 @@ def change_resource_owner_endpoint(
     data: SetOwnerRequest,
     user: UserRead = Depends(get_current_user),
 ) -> None:
-    if user_itadmin_or_gh_check(user.id) is False:
+    if user_itadmin_or_gh_check(get_user_role_names(user.id)) is False:
         raise HTTPException(status_code=403, detail="you are not IT admin or global head")
 
     scheme = ChangeResourceOwner(
