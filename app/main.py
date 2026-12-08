@@ -308,7 +308,7 @@ def approve_request_by_resource_owner(
             detail="you are not resource owner"
             ) from error
 
-    except ResourceNotFoundError as error:
+    except RequestNotFoundError as error:
         raise HTTPException(
             status_code=404,
             detail="resource not found"
