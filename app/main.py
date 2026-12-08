@@ -300,7 +300,7 @@ def change_resource_owner_endpoint(
     data: SetOwnerRequest,
     user: UserRead = Depends(get_current_user),
 ) -> None:
-    if user_itadmin_or_gh_check(user.id) is False:
+    if user_itadmin_or_gh_check(get_user_role_names(user.id)) is False:
         raise HTTPException(status_code=403, detail="you are not IT admin or global head")
 
     scheme = ChangeResourceOwner(
