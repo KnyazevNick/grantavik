@@ -43,6 +43,9 @@ class InvalidManagerError(Exception):
 class InvalidResourceOwnerError(Exception):
     pass
 
+class InvalidITAdminError(Exception):
+    pass
+
 class CanNotApproveAnothersRequestError(Exception):
     pass
 
@@ -463,6 +466,25 @@ def approve_by_resource_owner(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for resource owner approval")
 
         request.status = STATUS_3
+        session.commit()
+
+
+def confirm_access_granted(request_id: int, user_id: int) -> None:
+
+    user_roles = get_user_role_names(user_id)
+    if "it_admin" not in user_roles:
+        raise InvalidITAdminError("you are not IT admin")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+
+        if request.status != STATUS_3:
+            raise InvalidRequestStatusError("request is not waiting for IT admin approval")
+
+        request.status = STATUS_4
         session.commit()
 
 
