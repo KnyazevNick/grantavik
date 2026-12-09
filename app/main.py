@@ -311,7 +311,7 @@ def approve_request_by_resource_owner(
     except RequestNotFoundError as error:
         raise HTTPException(
             status_code=404,
-            detail="resource not found"
+            detail="request not found"
             ) from error
 
     except CanNotApproveAnothersRequestError as error:
