@@ -18,6 +18,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
                                 change_resource_owner, approve_by_resource_owner,
+                                confirm_access_granted,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -26,6 +27,7 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
                                 RequestNotFoundError, InvalidRequestStatusError,
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
+                                InvalidITAdminError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -311,7 +313,7 @@ def approve_request_by_resource_owner(
     except RequestNotFoundError as error:
         raise HTTPException(
             status_code=404,
-            detail="resource not found"
+            detail="request not found"
             ) from error
 
     except CanNotApproveAnothersRequestError as error:
@@ -324,6 +326,23 @@ def approve_request_by_resource_owner(
         raise HTTPException(
             status_code=409,
             detail="request doesn't need resource owners approval"
+            ) from error
+
+
+@grantavik.patch('/access/request/{request_id}/approve/it_admin', status_code=204)
+def approve_by_it_admin(request_id: int, user: UserRead = Depends(get_current_user)) -> None:
+    try:
+        confirm_access_granted(request_id, user.id)
+    except InvalidITAdminError as error:
+        raise HTTPException(status_code=403, detail="you are not it_admin") from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(status_code=404, detail="request not found") from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need it_admin approval"
             ) from error
 
 
