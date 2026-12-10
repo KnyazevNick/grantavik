@@ -84,5 +84,11 @@ class AccessRequestCreate(BaseModel):
     duration_days: int = Field(default=90, gt=0, le=365)
 
 
+class DecisionReason(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: str = Field(min_length=10)
+
+
 class SetManagerRequest(BaseModel):
     manager_id: int
