@@ -97,3 +97,32 @@ class AccessRequest(Base):
     recipient_id: Mapped[int] = mapped_column(
         ForeignKey("users.id")
     )
+
+
+class RequestDecision(Base):
+    __tablename__ = "request_decisions"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("access_requests.id")
+    )
+
+    actor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id")
+    )
+
+    stage: Mapped[str] = mapped_column()
+
+    decision: Mapped[str] = mapped_column()
+
+    reason: Mapped[str] = mapped_column(
+        nullable=False
+    )
+
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
