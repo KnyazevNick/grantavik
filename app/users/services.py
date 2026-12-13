@@ -12,7 +12,7 @@ from app.users.schemas import (UserLogin, UserRead,
                                )
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import User, Role, UserRole, Resource, AccessRequest
+from app.users.models import User, Role, UserRole, Resource, AccessRequest, RequestDecision
 
 from app.db import SessionFactory
 from app.config import settings
@@ -461,10 +461,11 @@ def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
             raise InvalidRequestStatusError("request is not waiting for manager approval")
 
         request.status = STATUS_2
+        add_approval_in_session(session, reason, "manager", request_id, user_id)
         session.commit()
 
 
-def approve_by_resource_owner(request_id: int, user_id: int) -> None:
+def approve_by_resource_owner(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "resource_owner" not in user_roles:
@@ -485,10 +486,11 @@ def approve_by_resource_owner(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for resource owner approval")
 
         request.status = STATUS_3
+        add_approval_in_session(session, reason, "resource_owner", request_id, user_id)
         session.commit()
 
 
-def confirm_access_granted(request_id: int, user_id: int) -> None:
+def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "it_admin" not in user_roles:
@@ -504,6 +506,7 @@ def confirm_access_granted(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for IT admin approval")
 
         request.status = STATUS_4
+        add_approval_in_session(session, reason, "it_admin", request_id, user_id)
         session.commit()
 
 
