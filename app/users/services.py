@@ -421,7 +421,26 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         return access_request.id
 
 
-def approve_by_manager(request_id: int, user_id: int) -> None:
+def add_approval_in_session(
+    session: Session,
+    reason: str,
+    stage: str,
+    request_id: int,
+    user_id: int
+) -> None:
+
+    request_decision = RequestDecision(
+        request_id=request_id,
+        actor_id=user_id,
+        stage=stage,
+        decision="approved",
+        reason=reason,
+        decided_at=datetime.now(timezone.utc),
+    )
+    session.add(request_decision)
+
+
+def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "manager" not in user_roles:
