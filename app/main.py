@@ -18,7 +18,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
                                 change_resource_owner, approve_by_resource_owner,
-                                confirm_access_granted,
+                                confirm_access_granted, get_request_decisions
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -27,7 +27,7 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
                                 RequestNotFoundError, InvalidRequestStatusError,
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
-                                InvalidITAdminError,
+                                InvalidITAdminError, NotEnoughRightsError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -372,3 +372,17 @@ def change_resource_owner_endpoint(
 
     except IncorrectUserIDError as error:
         raise HTTPException(status_code=404, detail="incorrect user id") from error
+
+
+@grantavik.get('/access/request/{request_id}/decisions')
+def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get_current_user)):
+    try:
+        return get_request_decisions(request_id, user.id)
+    except RequestNotFoundError as error:
+        raise HTTPException(status_code=404, detail="request not found") from error
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="not enough rights to view decisions for this request"
+            ) from error
