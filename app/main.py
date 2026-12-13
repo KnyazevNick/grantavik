@@ -7,7 +7,7 @@ from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreat
                                TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
                                AccessRequestCreate,
                                SetManagerRequest,
-                               SetOwnerRequest, ChangeResourceOwner,
+                               SetOwnerRequest, ChangeResourceOwner, DecisionReason,
                                )
 from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
                                 check_user,
@@ -268,10 +268,11 @@ def assign_manager_to_user(
 @grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)
 def approve_request_by_manager(
     request_id: int,
+    reason: DecisionReason,
     user: UserRead = Depends(get_current_user)
 ) -> None:
     try:
-        approve_by_manager(request_id, user.id)
+        approve_by_manager(request_id, user.id, reason.reason)
     except InvalidManagerError as error:
         raise HTTPException(
             status_code=403,
@@ -300,10 +301,11 @@ def approve_request_by_manager(
 @grantavik.patch('/access/request/{request_id}/approve/resource_owner', status_code=204)
 def approve_request_by_resource_owner(
     request_id: int,
+    reason: DecisionReason,
     user: UserRead = Depends(get_current_user)
 ) -> None:
     try:
-        approve_by_resource_owner(request_id, user.id)
+        approve_by_resource_owner(request_id, user.id, reason.reason)
     except InvalidResourceOwnerError as error:
         raise HTTPException(
             status_code=403,
@@ -330,9 +332,13 @@ def approve_request_by_resource_owner(
 
 
 @grantavik.patch('/access/request/{request_id}/approve/it_admin', status_code=204)
-def approve_by_it_admin(request_id: int, user: UserRead = Depends(get_current_user)) -> None:
+def approve_by_it_admin(
+    request_id: int,
+    reason: DecisionReason,
+    user: UserRead = Depends(get_current_user)
+) -> None:
     try:
-        confirm_access_granted(request_id, user.id)
+        confirm_access_granted(request_id, user.id, reason.reason)
     except InvalidITAdminError as error:
         raise HTTPException(status_code=403, detail="you are not it_admin") from error
 
