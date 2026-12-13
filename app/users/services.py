@@ -19,6 +19,9 @@ from app.config import settings
 
 
 
+class NotEnoughRightsError(Exception):
+    pass
+
 class UsernameAlreadyTakenError(Exception):
     pass
 
@@ -380,7 +383,7 @@ def get_resources() -> list:
         return resources
 
 
-def get_resource_by_id(resource_id) -> Resource | None:
+def get_resource_by_id(resource_id: int) -> Resource | None:
 
     with SessionFactory() as session:
         statement = select(Resource).where(Resource.id == resource_id)
@@ -438,6 +441,68 @@ def add_approval_in_session(
         decided_at=datetime.now(timezone.utc),
     )
     session.add(request_decision)
+
+
+def can_view_request(
+    session: Session,
+    request: AccessRequest,
+    user_id: int,
+    user_roles: list[str],
+) -> bool:
+
+    if "global_head" in user_roles:
+        return True
+
+    if request.recipient_id == user_id or request.requester_id == user_id:
+        return True
+
+    if "manager" in user_roles:
+        statement = select(User).where(User.id == request.recipient_id)
+        recipient = session.scalar(statement)
+        if recipient is None:
+            raise IncorrectUserIDError
+        if recipient.manager_id == user_id:
+            return True
+
+    if "resource_owner" in user_roles:
+        statement = select(Resource).where(Resource.id == request.resource_id)
+        resource = session.scalar(statement)
+        if resource is None:
+            raise ResourceNotFoundError
+        if resource.owner_id == user_id:
+            return True
+
+    if "it_admin" in user_roles:
+        if request.status in (STATUS_3, STATUS_4):
+            return True
+
+    return False
+
+
+
+def get_request_decisions(request_id: int, user_id: int):
+
+    request = get_request_by_id(request_id)
+    if request is None:
+        raise RequestNotFoundError
+
+    with SessionFactory() as session:
+        can_view = can_view_request(
+            session,
+            request,
+            user_id,
+            get_user_role_names(user_id)
+            )
+        if can_view is False:
+            raise NotEnoughRightsError
+
+        statement = (
+            select(RequestDecision)
+            .where(RequestDecision.request_id == request_id)
+            .order_by(RequestDecision.decided_at, RequestDecision.id)
+            )
+        decisions = session.scalars(statement).all()
+        return decisions
 
 
 def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
@@ -508,6 +573,14 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
         request.status = STATUS_4
         add_approval_in_session(session, reason, "it_admin", request_id, user_id)
         session.commit()
+
+
+def get_request_by_id(request_id: int) -> AccessRequest | None:
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        request = session.scalar(statement)
+        return request
 
 
 def get_recipient_requests(user_id: int) -> list:
