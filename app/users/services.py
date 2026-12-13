@@ -447,7 +447,7 @@ def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
         raise InvalidManagerError("you are not manager")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
@@ -472,7 +472,7 @@ def approve_by_resource_owner(request_id: int, user_id: int, reason: str) -> Non
         raise InvalidResourceOwnerError("you are not resource owner")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
@@ -497,7 +497,7 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
         raise InvalidITAdminError("you are not IT admin")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
