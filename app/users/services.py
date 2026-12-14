@@ -12,12 +12,15 @@ from app.users.schemas import (UserLogin, UserRead,
                                )
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import User, Role, UserRole, Resource, AccessRequest
+from app.users.models import User, Role, UserRole, Resource, AccessRequest, RequestDecision
 
 from app.db import SessionFactory
 from app.config import settings
 
 
+
+class NotEnoughRightsError(Exception):
+    pass
 
 class UsernameAlreadyTakenError(Exception):
     pass
@@ -380,7 +383,7 @@ def get_resources() -> list:
         return resources
 
 
-def get_resource_by_id(resource_id) -> Resource | None:
+def get_resource_by_id(resource_id: int) -> Resource | None:
 
     with SessionFactory() as session:
         statement = select(Resource).where(Resource.id == resource_id)
@@ -421,14 +424,95 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         return access_request.id
 
 
-def approve_by_manager(request_id: int, user_id: int) -> None:
+def add_approval_in_session(
+    session: Session,
+    reason: str,
+    stage: str,
+    request_id: int,
+    user_id: int
+) -> None:
+
+    request_decision = RequestDecision(
+        request_id=request_id,
+        actor_id=user_id,
+        stage=stage,
+        decision="approved",
+        reason=reason,
+        decided_at=datetime.now(timezone.utc),
+    )
+    session.add(request_decision)
+
+
+def can_view_request(
+    session: Session,
+    request: AccessRequest,
+    user_id: int,
+    user_roles: list[str],
+) -> bool:
+
+    if "global_head" in user_roles:
+        return True
+
+    if request.recipient_id == user_id or request.requester_id == user_id:
+        return True
+
+    if "manager" in user_roles:
+        statement = select(User).where(User.id == request.recipient_id)
+        recipient = session.scalar(statement)
+        if recipient is None:
+            raise IncorrectUserIDError
+        if recipient.manager_id == user_id:
+            return True
+
+    if "resource_owner" in user_roles:
+        statement = select(Resource).where(Resource.id == request.resource_id)
+        resource = session.scalar(statement)
+        if resource is None:
+            raise ResourceNotFoundError
+        if resource.owner_id == user_id:
+            return True
+
+    if "it_admin" in user_roles:
+        if request.status in (STATUS_3, STATUS_4):
+            return True
+
+    return False
+
+
+
+def get_request_decisions(request_id: int, user_id: int):
+
+    request = get_request_by_id(request_id)
+    if request is None:
+        raise RequestNotFoundError
+
+    with SessionFactory() as session:
+        can_view = can_view_request(
+            session,
+            request,
+            user_id,
+            get_user_role_names(user_id)
+            )
+        if can_view is False:
+            raise NotEnoughRightsError
+
+        statement = (
+            select(RequestDecision)
+            .where(RequestDecision.request_id == request_id)
+            .order_by(RequestDecision.decided_at, RequestDecision.id)
+            )
+        decisions = session.scalars(statement).all()
+        return decisions
+
+
+def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "manager" not in user_roles:
         raise InvalidManagerError("you are not manager")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
@@ -442,17 +526,18 @@ def approve_by_manager(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for manager approval")
 
         request.status = STATUS_2
+        add_approval_in_session(session, reason, "manager", request_id, user_id)
         session.commit()
 
 
-def approve_by_resource_owner(request_id: int, user_id: int) -> None:
+def approve_by_resource_owner(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "resource_owner" not in user_roles:
         raise InvalidResourceOwnerError("you are not resource owner")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
@@ -466,17 +551,18 @@ def approve_by_resource_owner(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for resource owner approval")
 
         request.status = STATUS_3
+        add_approval_in_session(session, reason, "resource_owner", request_id, user_id)
         session.commit()
 
 
-def confirm_access_granted(request_id: int, user_id: int) -> None:
+def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
     if "it_admin" not in user_roles:
         raise InvalidITAdminError("you are not IT admin")
 
     with SessionFactory() as session:
-        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
         request = session.scalar(statement)
         if request is None:
             raise RequestNotFoundError
@@ -485,7 +571,16 @@ def confirm_access_granted(request_id: int, user_id: int) -> None:
             raise InvalidRequestStatusError("request is not waiting for IT admin approval")
 
         request.status = STATUS_4
+        add_approval_in_session(session, reason, "it_admin", request_id, user_id)
         session.commit()
+
+
+def get_request_by_id(request_id: int) -> AccessRequest | None:
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id)
+        request = session.scalar(statement)
+        return request
 
 
 def get_recipient_requests(user_id: int) -> list:
@@ -522,3 +617,63 @@ def set_user_manager(user_id, manager_id):
 
         user.manager_id = manager_id
         session.commit()
+
+
+#
+def get_pending_manager_requests(session: Session, user_id: int):
+
+    statement = (
+        select(AccessRequest)
+        .join(User, AccessRequest.recipient_id == User.id)
+        .where(
+            User.manager_id == user_id,
+            AccessRequest.status == STATUS_1,
+        )
+    )
+    requests = session.scalars(statement)
+    return requests
+
+
+def get_pending_resource_owner_requests(session: Session, user_id: int):
+
+    statement = (
+        select(AccessRequest)
+        .join(Resource, AccessRequest.resource_id == Resource.id)
+        .where(
+            Resource.owner_id == user_id,
+            AccessRequest.status == STATUS_2,
+        )
+    )
+    requests = session.scalars(statement).all()
+    return requests
+
+
+def get_pending_it_admin_requests(session: Session):
+
+    statement = (
+        select(AccessRequest)
+        .where(AccessRequest.status == STATUS_3)
+    )
+    requests = session.scalars(statement).all()
+    return requests
+
+
+def get_pending_requests(user_id: int) -> dict:
+
+    manager_requests = []
+    resource_owner_requests = []
+    it_admin_requests = []
+    user_roles = get_user_role_names(user_id)
+    with SessionFactory() as session:
+        if "manager" in user_roles:
+            manager_requests = get_pending_manager_requests(session, user_id)
+        if "resource_owner" in user_roles:
+            resource_owner_requests = get_pending_resource_owner_requests(session, user_id)
+        if "it_admin" in user_roles:
+            it_admin_requests = get_pending_it_admin_requests(session)
+
+    return {
+        "manager": manager_requests,
+        "resource_owner": resource_owner_requests,
+        "it_admin": it_admin_requests,
+    }

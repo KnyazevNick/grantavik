@@ -7,7 +7,7 @@ from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreat
                                TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
                                AccessRequestCreate,
                                SetManagerRequest,
-                               SetOwnerRequest, ChangeResourceOwner,
+                               SetOwnerRequest, ChangeResourceOwner, DecisionReason,
                                )
 from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
                                 check_user,
@@ -18,7 +18,8 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
                                 change_resource_owner, approve_by_resource_owner,
-                                confirm_access_granted,
+                                confirm_access_granted, get_request_decisions,
+                                get_pending_requests,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -27,7 +28,7 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 InvalidManagerError, ManagerCanNotHaveManagerError,
                                 RequestNotFoundError, InvalidRequestStatusError,
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
-                                InvalidITAdminError,
+                                InvalidITAdminError, NotEnoughRightsError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -268,10 +269,11 @@ def assign_manager_to_user(
 @grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)
 def approve_request_by_manager(
     request_id: int,
+    reason: DecisionReason,
     user: UserRead = Depends(get_current_user)
 ) -> None:
     try:
-        approve_by_manager(request_id, user.id)
+        approve_by_manager(request_id, user.id, reason.reason)
     except InvalidManagerError as error:
         raise HTTPException(
             status_code=403,
@@ -300,10 +302,11 @@ def approve_request_by_manager(
 @grantavik.patch('/access/request/{request_id}/approve/resource_owner', status_code=204)
 def approve_request_by_resource_owner(
     request_id: int,
+    reason: DecisionReason,
     user: UserRead = Depends(get_current_user)
 ) -> None:
     try:
-        approve_by_resource_owner(request_id, user.id)
+        approve_by_resource_owner(request_id, user.id, reason.reason)
     except InvalidResourceOwnerError as error:
         raise HTTPException(
             status_code=403,
@@ -330,9 +333,13 @@ def approve_request_by_resource_owner(
 
 
 @grantavik.patch('/access/request/{request_id}/approve/it_admin', status_code=204)
-def approve_by_it_admin(request_id: int, user: UserRead = Depends(get_current_user)) -> None:
+def approve_by_it_admin(
+    request_id: int,
+    reason: DecisionReason,
+    user: UserRead = Depends(get_current_user)
+) -> None:
     try:
-        confirm_access_granted(request_id, user.id)
+        confirm_access_granted(request_id, user.id, reason.reason)
     except InvalidITAdminError as error:
         raise HTTPException(status_code=403, detail="you are not it_admin") from error
 
@@ -366,3 +373,22 @@ def change_resource_owner_endpoint(
 
     except IncorrectUserIDError as error:
         raise HTTPException(status_code=404, detail="incorrect user id") from error
+
+
+@grantavik.get('/access/request/{request_id}/decisions')
+def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get_current_user)):
+    try:
+        return get_request_decisions(request_id, user.id)
+    except RequestNotFoundError as error:
+        raise HTTPException(status_code=404, detail="request not found") from error
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="not enough rights to view decisions for this request"
+            ) from error
+
+
+@grantavik.get('/access/request/pending')
+def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)) -> dict:
+    return get_pending_requests(user.id)
