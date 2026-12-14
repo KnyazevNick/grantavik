@@ -630,7 +630,7 @@ def get_pending_manager_requests(session: Session, user_id: int):
             AccessRequest.status == STATUS_1,
         )
     )
-    requests = session.scalars(statement)
+    requests = session.scalars(statement).all()
     return requests
 
 
@@ -658,7 +658,7 @@ def get_pending_it_admin_requests(session: Session):
     return requests
 
 
-def get_pending_requests(user_id: int) -> dict:
+def get_pending_requests(user_id: int):
 
     manager_requests = []
     resource_owner_requests = []
