@@ -617,3 +617,63 @@ def set_user_manager(user_id, manager_id):
 
         user.manager_id = manager_id
         session.commit()
+
+
+#
+def get_pending_manager_requests(session: Session, user_id: int):
+
+    statement = (
+        select(AccessRequest)
+        .join(User, AccessRequest.recipient_id == User.id)
+        .where(
+            User.manager_id == user_id,
+            AccessRequest.status == STATUS_1,
+        )
+    )
+    requests = session.scalars(statement)
+    return requests
+
+
+def get_pending_resource_owner_requests(session: Session, user_id: int):
+
+    statement = (
+        select(AccessRequest)
+        .join(Resource, AccessRequest.resource_id == Resource.id)
+        .where(
+            Resource.owner_id == user_id,
+            AccessRequest.status == STATUS_2,
+        )
+    )
+    requests = session.scalars(statement).all()
+    return requests
+
+
+def get_pending_it_admin_requests(session: Session):
+
+    statement = (
+        select(AccessRequest)
+        .where(AccessRequest.status == STATUS_3)
+    )
+    requests = session.scalars(statement).all()
+    return requests
+
+
+def get_pending_requests(user_id: int):
+
+    manager_requests = []
+    resource_owner_requests = []
+    it_admin_requests = []
+    user_roles = get_user_role_names(user_id)
+    with SessionFactory() as session:
+        if "manager" in user_roles:
+            manager_requests = get_pending_manager_requests(session, user_id)
+        if "resource_owner" in user_roles:
+            resource_owner_requests = get_pending_resource_owner_requests(session, user_id)
+        if "it_admin" in user_roles:
+            it_admin_requests = get_pending_it_admin_requests(session)
+
+    return {
+        "manager": manager_requests,
+        "resource_owner": resource_owner_requests,
+        "it_admin": it_admin_requests,
+    }
