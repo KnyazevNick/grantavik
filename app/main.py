@@ -390,5 +390,5 @@ def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get
 
 
 @grantavik.get('/access/request/pending')
-def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)) -> dict:
+def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)):
     return get_pending_requests(user.id)
