@@ -18,7 +18,8 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
                                 change_resource_owner, approve_by_resource_owner,
-                                confirm_access_granted, get_request_decisions
+                                confirm_access_granted, get_request_decisions,
+                                get_pending_requests,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -386,3 +387,8 @@ def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get
             status_code=403,
             detail="not enough rights to view decisions for this request"
             ) from error
+
+
+@grantavik.get('/access/request/pending')
+def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)) -> dict:
+    return get_pending_requests(user.id)

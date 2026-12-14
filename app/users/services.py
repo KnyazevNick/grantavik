@@ -658,7 +658,7 @@ def get_pending_it_admin_requests(session: Session):
     return requests
 
 
-def get_pending_requests(user_id: int):
+def get_pending_requests(user_id: int) -> dict:
 
     manager_requests = []
     resource_owner_requests = []
