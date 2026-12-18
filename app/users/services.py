@@ -496,6 +496,12 @@ def can_view_request(
         if request.status in (STATUS_3, STATUS_4):
             return True
 
+        if request.status == STATUS_REJECTED:
+            statement = (
+                select(RequestDecision)
+                .where(RequestDecision.stage == "it_admin" and RequestDecision.decision == "rejected")
+            )
+
     return False
 
 
