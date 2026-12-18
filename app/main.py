@@ -20,6 +20,8 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 change_resource_owner, approve_by_resource_owner,
                                 confirm_access_granted, get_request_decisions,
                                 get_pending_requests,
+                                reject_by_manager, reject_by_resource_owner,
+                                reject_by_it_admin,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -299,6 +301,39 @@ def approve_request_by_manager(
             ) from error
 
 
+@grantavik.post('/access/request/{request_id}/reject/manager', status_code=204)
+def reject_request_by_manager(
+    request_id: int,
+    reason: DecisionReason,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        reject_by_manager(request_id, user.id, reason.reason)
+    except InvalidManagerError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not manager"
+            ) from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="request not found"
+            ) from error
+
+    except CanNotApproveAnothersRequestError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="can not reject another's request"
+            ) from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need managers decision"
+            ) from error
+
+
 @grantavik.patch('/access/request/{request_id}/approve/resource_owner', status_code=204)
 def approve_request_by_resource_owner(
     request_id: int,
@@ -332,6 +367,39 @@ def approve_request_by_resource_owner(
             ) from error
 
 
+@grantavik.patch('/access/request/{request_id}/reject/resource_owner', status_code=204)
+def reject_request_by_resource_owner(
+    request_id: int,
+    reason: DecisionReason,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        reject_by_resource_owner(request_id, user.id, reason.reason)
+    except InvalidResourceOwnerError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not resource owner"
+            ) from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="request not found"
+            ) from error
+
+    except CanNotApproveAnothersRequestError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you are not owner of resource in request"
+            ) from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need resource owners decision"
+            ) from error
+
+
 @grantavik.patch('/access/request/{request_id}/approve/it_admin', status_code=204)
 def approve_by_it_admin(
     request_id: int,
@@ -350,6 +418,27 @@ def approve_by_it_admin(
         raise HTTPException(
             status_code=409,
             detail="request doesn't need it_admin approval"
+            ) from error
+
+
+@grantavik.patch('/access/request/{request_id}/reject/it_admin', status_code=204)
+def reject_access_by_it_admin(
+    request_id: int,
+    reason: DecisionReason,
+    user: UserRead = Depends(get_current_user)
+) -> None:
+    try:
+        reject_by_it_admin(request_id, user.id, reason.reason)
+    except InvalidITAdminError as error:
+        raise HTTPException(status_code=403, detail="you are not it_admin") from error
+
+    except RequestNotFoundError as error:
+        raise HTTPException(status_code=404, detail="request not found") from error
+
+    except InvalidRequestStatusError as error:
+        raise HTTPException(
+            status_code=409,
+            detail="request doesn't need it_admin decision"
             ) from error
 
 

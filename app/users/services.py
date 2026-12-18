@@ -72,6 +72,7 @@ STATUS_1 = "pending_manager"
 STATUS_2 = "pending_resource_owner"
 STATUS_3 = "pending_it_admin"
 STATUS_4 = "access_granted!"
+STATUS_REJECTED = "access_rejected"
 
 
 
@@ -443,6 +444,25 @@ def add_approval_in_session(
     session.add(request_decision)
 
 
+def add_rejection_in_session(
+    session: Session,
+    reason: str,
+    stage: str,
+    request_id: int,
+    user_id: int
+) -> None:
+
+    request_decision = RequestDecision(
+        request_id=request_id,
+        actor_id=user_id,
+        stage=stage,
+        decision="rejected",
+        reason=reason,
+        decided_at=datetime.now(timezone.utc),
+    )
+    session.add(request_decision)
+
+
 def can_view_request(
     session: Session,
     request: AccessRequest,
@@ -530,6 +550,31 @@ def approve_by_manager(request_id: int, user_id: int, reason: str) -> None:
         session.commit()
 
 
+def reject_by_manager(request_id: int, user_id: int, reason: str) -> None:
+
+    user_roles = get_user_role_names(user_id)
+    if "manager" not in user_roles:
+        raise InvalidManagerError("you are not manager")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+        statement_for_recipient = select(User).where(User.id == request.recipient_id)
+        recipient = session.scalar(statement_for_recipient)
+
+        if recipient.manager_id != user_id:
+            raise CanNotApproveAnothersRequestError("you are not manager of recipient")
+
+        if request.status != STATUS_1:
+            raise InvalidRequestStatusError("request is not waiting for manager approval")
+
+        request.status = STATUS_REJECTED
+        add_rejection_in_session(session, reason, "manager", request_id, user_id)
+        session.commit()
+
+
 def approve_by_resource_owner(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
@@ -555,6 +600,31 @@ def approve_by_resource_owner(request_id: int, user_id: int, reason: str) -> Non
         session.commit()
 
 
+def reject_by_resource_owner(request_id: int, user_id: int, reason: str) -> None:
+
+    user_roles = get_user_role_names(user_id)
+    if "resource_owner" not in user_roles:
+        raise InvalidResourceOwnerError("you are not resource owner")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+        statement_for_resource = select(Resource).where(Resource.id == request.resource_id)
+        resource = session.scalar(statement_for_resource)
+
+        if resource.owner_id != user_id:
+            raise CanNotApproveAnothersRequestError("you are not owner of this resource")
+
+        if request.status != STATUS_2:
+            raise InvalidRequestStatusError("request is not waiting for resource owner approval")
+
+        request.status = STATUS_REJECTED
+        add_rejection_in_session(session, reason, "resource_owner", request_id, user_id)
+        session.commit()
+
+
 def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
     user_roles = get_user_role_names(user_id)
@@ -572,6 +642,26 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
         request.status = STATUS_4
         add_approval_in_session(session, reason, "it_admin", request_id, user_id)
+        session.commit()
+
+
+def reject_by_it_admin(request_id: int, user_id: int, reason: str) -> None:
+
+    user_roles = get_user_role_names(user_id)
+    if "it_admin" not in user_roles:
+        raise InvalidITAdminError("you are not IT admin")
+
+    with SessionFactory() as session:
+        statement = select(AccessRequest).where(AccessRequest.id == request_id).with_for_update()
+        request = session.scalar(statement)
+        if request is None:
+            raise RequestNotFoundError
+
+        if request.status != STATUS_3:
+            raise InvalidRequestStatusError("request is not waiting for IT admin approval")
+
+        request.status = STATUS_REJECTED
+        add_rejection_in_session(session, reason, "it_admin", request_id, user_id)
         session.commit()
 
 
