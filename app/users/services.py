@@ -503,6 +503,9 @@ def can_view_request(
                 .where(RequestDecision.decision == "rejected")
                 .where(RequestDecision.request_id == request.id)
             )
+            request = session.scalar(statement)
+            if request is not None:
+                return True
 
     return False
 
