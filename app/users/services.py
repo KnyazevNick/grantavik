@@ -12,7 +12,9 @@ from app.users.schemas import (UserLogin, UserRead,
                                )
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import User, Role, UserRole, Resource, AccessRequest, RequestDecision
+from app.users.models import (User, Role, UserRole, Resource,
+                              AccessRequest, RequestDecision, AccessGrant,
+                              )
 
 from app.db import SessionFactory
 from app.config import settings
@@ -510,7 +512,6 @@ def can_view_request(
     return False
 
 
-
 def get_request_decisions(request_id: int, user_id: int):
 
     request = get_request_by_id(request_id)
@@ -653,7 +654,18 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
         request.status = STATUS_4
         add_approval_in_session(session, reason, "it_admin", request_id, user_id)
+        add_grant_in_session(session, request, user_id)
         session.commit()
+
+def add_grant_in_session(session: Session, request: AccessRequest, user_id: int) -> None:
+    now = datetime.now(timezone.utc)
+    access_grant = AccessGrant(
+        request_id=request.id,
+        granted_by=user_id,
+        granted_at=now,
+        expires_at=now + timedelta(days=request.duration_days),
+    )
+    session.add(access_grant)
 
 
 def reject_by_it_admin(request_id: int, user_id: int, reason: str) -> None:
