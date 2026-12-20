@@ -793,13 +793,26 @@ def get_pending_requests(user_id: int):
     }
 
 
-def get_accesses_for_user(user_id: int):
+def get_accesses_for_user(user_id: int) -> list[dict]:
 
     with SessionFactory() as session:
         statement = (
-            select(AccessGrant)
+            select(AccessGrant, Resource.name)
+            .select_from(AccessGrant)
             .join(AccessRequest, AccessRequest.id == AccessGrant.request_id)
+            .join(Resource, Resource.id == AccessRequest.resource_id)
             .where(AccessRequest.recipient_id == user_id)
         )
-        accesses = session.scalars(statement).all()
-        return accesses
+        accesses = session.execute(statement).all()
+
+        return [
+            {
+                "id": access.id,
+                "request_id": access.request_id,
+                "granted_by": access.granted_by,
+                "granted_at": access.granted_at,
+                "expires_at": access.expires_at,
+                "resource_name": resource_name,
+            }
+            for access, resource_name in accesses
+        ]
