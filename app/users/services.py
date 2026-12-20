@@ -658,6 +658,7 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
         session.commit()
 
 def add_grant_in_session(session: Session, request: AccessRequest, user_id: int) -> None:
+
     now = datetime.now(timezone.utc)
     access_grant = AccessGrant(
         request_id=request.id,
@@ -790,3 +791,15 @@ def get_pending_requests(user_id: int):
         "resource_owner": resource_owner_requests,
         "it_admin": it_admin_requests,
     }
+
+
+def get_accesses_for_user(user_id: int):
+
+    with SessionFactory() as session:
+        statement = (
+            select(AccessGrant)
+            .join(AccessRequest, AccessRequest.id == AccessGrant.request_id)
+            .where(AccessRequest.recipient_id == user_id)
+        )
+        accesses = session.scalars(statement).all()
+        return accesses

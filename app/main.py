@@ -21,7 +21,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 confirm_access_granted, get_request_decisions,
                                 get_pending_requests,
                                 reject_by_manager, reject_by_resource_owner,
-                                reject_by_it_admin,
+                                reject_by_it_admin, get_accesses_for_user,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -481,3 +481,8 @@ def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get
 @grantavik.get('/access/request/pending')
 def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)):
     return get_pending_requests(user.id)
+
+
+@grantavik.get('/access/grants/me')
+def get_granted_accesses_for_user(user: UserRead = Depends(get_current_user)):
+    return get_accesses_for_user(user.id)
