@@ -804,6 +804,7 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
             .where(AccessRequest.recipient_id == user_id)
         )
         accesses = session.execute(statement).all()
+        now = datetime.now(timezone.utc)
 
         return [
             {
@@ -813,6 +814,7 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
                 "granted_at": access.granted_at,
                 "expires_at": access.expires_at,
                 "resource_name": resource_name,
+                "is_expired": access.expires_at <= now,
             }
             for access, resource_name in accesses
         ]
