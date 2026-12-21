@@ -498,7 +498,7 @@ def revoke_access(
     user: UserRead = Depends(get_current_user),
 ) -> None:
     try:
-        confirm_access_revoked(access_id, user.id, reason.reason)
+        confirm_access_revoked(access_id, user.id, reason.reason if reason is not None else None)
     except AccessGrantNotFoundError as error:
         raise HTTPException(status_code=404) from error
 
