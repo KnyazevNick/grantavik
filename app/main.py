@@ -21,7 +21,8 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 confirm_access_granted, get_request_decisions,
                                 get_pending_requests,
                                 reject_by_manager, reject_by_resource_owner,
-                                reject_by_it_admin,
+                                reject_by_it_admin, get_accesses_for_user,
+                                confirm_access_revoked, get_revocable_accesses,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -31,6 +32,8 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 RequestNotFoundError, InvalidRequestStatusError,
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
                                 InvalidITAdminError, NotEnoughRightsError,
+                                AccessGrantNotFoundError, InvalidReasonError,
+                                AccessAlreadyRevokedError,
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -481,3 +484,43 @@ def get_request_decisions_endpoint(request_id: int, user: UserRead = Depends(get
 @grantavik.get('/access/request/pending')
 def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_user)):
     return get_pending_requests(user.id)
+
+
+@grantavik.get('/access/grants/me')
+def get_granted_accesses_for_user(user: UserRead = Depends(get_current_user)):
+    return get_accesses_for_user(user.id)
+
+
+@grantavik.get('/access/grants/revocable')
+def get_revocable_accesses_endpoint(user: UserRead = Depends(get_current_user)):
+    try:
+        return get_revocable_accesses(user.id)
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be it_admin or global head to revoke"
+        ) from error
+
+
+@grantavik.patch('/access/revoke/{access_id}', status_code=204)
+def revoke_access(
+    access_id:int,
+    reason: DecisionReason | None = None,
+    user: UserRead = Depends(get_current_user),
+) -> None:
+    try:
+        confirm_access_revoked(access_id, user.id, reason.reason if reason is not None else None)
+    except AccessGrantNotFoundError as error:
+        raise HTTPException(status_code=404) from error
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be global head or who granted access"
+            ) from error
+
+    except AccessAlreadyRevokedError as error:
+        raise HTTPException(status_code=409, detail="access already revoked") from error
+
+    except InvalidReasonError as error:
+        raise HTTPException(status_code=422, detail="you must add reason") from error

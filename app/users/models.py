@@ -126,3 +126,40 @@ class RequestDecision(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+
+class AccessGrant(Base):
+    __tablename__ = "access_grants"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("access_requests.id"),
+        unique=True
+    )
+
+    granted_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id")
+    )
+
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+    revoked_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id")
+    )
+
+    revocation_reason: Mapped[str | None] = mapped_column()

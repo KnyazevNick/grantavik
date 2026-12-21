@@ -12,7 +12,9 @@ from app.users.schemas import (UserLogin, UserRead,
                                )
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import User, Role, UserRole, Resource, AccessRequest, RequestDecision
+from app.users.models import (User, Role, UserRole, Resource,
+                              AccessRequest, RequestDecision, AccessGrant,
+                              )
 
 from app.db import SessionFactory
 from app.config import settings
@@ -55,6 +57,12 @@ class CanNotApproveAnothersRequestError(Exception):
 class RequestNotFoundError(Exception):
     pass
 
+class AccessGrantNotFoundError(Exception):
+    pass
+
+class AccessAlreadyRevokedError(Exception):
+    pass
+
 class InvalidRequestStatusError(Exception):
     pass
 
@@ -65,6 +73,9 @@ class IncorrectUserIDError(Exception):
     pass
 
 class ResourceNotFoundError(Exception):
+    pass
+
+class InvalidReasonError(Exception):
     pass
 
 
@@ -510,7 +521,6 @@ def can_view_request(
     return False
 
 
-
 def get_request_decisions(request_id: int, user_id: int):
 
     request = get_request_by_id(request_id)
@@ -653,7 +663,19 @@ def confirm_access_granted(request_id: int, user_id: int, reason: str) -> None:
 
         request.status = STATUS_4
         add_approval_in_session(session, reason, "it_admin", request_id, user_id)
+        add_grant_in_session(session, request, user_id)
         session.commit()
+
+def add_grant_in_session(session: Session, request: AccessRequest, user_id: int) -> None:
+
+    now = datetime.now(timezone.utc)
+    access_grant = AccessGrant(
+        request_id=request.id,
+        granted_by=user_id,
+        granted_at=now,
+        expires_at=now + timedelta(days=request.duration_days),
+    )
+    session.add(access_grant)
 
 
 def reject_by_it_admin(request_id: int, user_id: int, reason: str) -> None:
@@ -778,3 +800,86 @@ def get_pending_requests(user_id: int):
         "resource_owner": resource_owner_requests,
         "it_admin": it_admin_requests,
     }
+
+
+def get_accesses_for_user(user_id: int) -> list[dict]:
+
+    with SessionFactory() as session:
+        statement = (
+            select(AccessGrant, Resource.name)
+            .select_from(AccessGrant)
+            .join(AccessRequest, AccessRequest.id == AccessGrant.request_id)
+            .join(Resource, Resource.id == AccessRequest.resource_id)
+            .where(AccessRequest.recipient_id == user_id)
+        )
+        accesses = session.execute(statement).all()
+        now = datetime.now(timezone.utc)
+
+        return [
+            {
+                "id": access.id,
+                "request_id": access.request_id,
+                "granted_by": access.granted_by,
+                "granted_at": access.granted_at,
+                "expires_at": access.expires_at,
+                "resource_name": resource_name,
+                "is_expired": access.expires_at <= now,
+                "is_revoked": access.revoked_at is not None,
+            }
+            for access, resource_name in accesses
+        ]
+
+
+def get_revocable_accesses(user_id: int):
+
+    with SessionFactory() as session:
+        user_roles = get_user_role_names(user_id)
+        if "global_head" in user_roles:
+            statement = (
+                select(AccessGrant)
+                .where(AccessGrant.revoked_at.is_(None))
+                .order_by(AccessGrant.granted_at)
+            )
+            revocable_accesses = session.scalars(statement).all()
+            return revocable_accesses
+
+        if "it_admin" in user_roles:
+            statement = (
+                select(AccessGrant)
+                .where(AccessGrant.revoked_at.is_(None))
+                .where(AccessGrant.granted_by == user_id)
+                .order_by(AccessGrant.granted_at)
+            )
+            revocable_accesses = session.scalars(statement).all()
+            return revocable_accesses
+
+        raise NotEnoughRightsError
+
+
+def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = None) -> None:
+
+    with SessionFactory() as session:
+        statement = select(AccessGrant).where(AccessGrant.id == access_id).with_for_update()
+        access = session.scalar(statement)
+        if access is None:
+            raise AccessGrantNotFoundError
+
+        user_roles = get_user_role_names(user_id)
+        is_global_head = "global_head" in user_roles
+        can_revoke_as_issuer = (
+            "it_admin" in user_roles and access.granted_by == user_id
+        )
+
+        if not (is_global_head or can_revoke_as_issuer):
+            raise NotEnoughRightsError
+
+        if access.revoked_at is not None:
+            raise AccessAlreadyRevokedError
+
+        if "global_head" not in user_roles and reason is None:
+            raise InvalidReasonError("can not revoke without reason")
+
+        access.revoked_at=datetime.now(timezone.utc)
+        access.revoked_by=user_id
+        access.revocation_reason=reason
+        session.commit()
