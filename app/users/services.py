@@ -57,6 +57,12 @@ class CanNotApproveAnothersRequestError(Exception):
 class RequestNotFoundError(Exception):
     pass
 
+class AccessGrantNotFoundError(Exception):
+    pass
+
+class AccessAlreadyRevokedError(Exception):
+    pass
+
 class InvalidRequestStatusError(Exception):
     pass
 
@@ -818,3 +824,27 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
             }
             for access, resource_name in accesses
         ]
+
+
+def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = None) -> None:
+
+    with SessionFactory() as session:
+        statement = select(AccessGrant).where(AccessGrant.id == access_id).with_for_update()
+        access = session.scalar(statement)
+        if access is None:
+            raise AccessGrantNotFoundError
+
+        user_roles = get_user_role_names(user_id)
+        if "global_head" not in user_roles and access.granted_by != user_id:
+            raise NotEnoughRightsError
+
+        if access.revoked_at is not None:
+            raise AccessAlreadyRevokedError
+
+        if "global_head" not in user_roles and reason is None:
+            raise ValueError("can not revoke without reason")
+
+        access.revoked_at=datetime.now(timezone.utc)
+        access.revoked_by=user_id
+        access.revocation_reason=reason
+        session.commit()
