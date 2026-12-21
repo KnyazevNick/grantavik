@@ -824,6 +824,7 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
                 "expires_at": access.expires_at,
                 "resource_name": resource_name,
                 "is_expired": access.expires_at <= now,
+                "is_revoked": access.revoked_at is not None,
             }
             for access, resource_name in accesses
         ]
