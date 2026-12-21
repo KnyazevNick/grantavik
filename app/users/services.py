@@ -75,6 +75,9 @@ class IncorrectUserIDError(Exception):
 class ResourceNotFoundError(Exception):
     pass
 
+class InvalidReasonError(Exception):
+    pass
+
 
 STATUS_1 = "pending_manager"
 STATUS_2 = "pending_resource_owner"
@@ -842,7 +845,7 @@ def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = No
             raise AccessAlreadyRevokedError
 
         if "global_head" not in user_roles and reason is None:
-            raise ValueError("can not revoke without reason")
+            raise InvalidReasonError("can not revoke without reason")
 
         access.revoked_at=datetime.now(timezone.utc)
         access.revoked_by=user_id
