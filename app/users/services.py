@@ -865,7 +865,12 @@ def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = No
             raise AccessGrantNotFoundError
 
         user_roles = get_user_role_names(user_id)
-        if "global_head" not in user_roles and access.granted_by != user_id:
+        is_global_head = "global_head" in user_roles
+        can_revoke_as_issuer = (
+            "it_admin" in user_roles and access.granted_by == user_id
+        )
+
+        if not (is_global_head or can_revoke_as_issuer):
             raise NotEnoughRightsError
 
         if access.revoked_at is not None:
