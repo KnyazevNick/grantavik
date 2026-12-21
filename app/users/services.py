@@ -830,6 +830,32 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
         ]
 
 
+def get_revocable_accesses(user_id: int):
+
+    with SessionFactory() as session:
+        user_roles = get_user_role_names(user_id)
+        if "global_head" in user_roles:
+            statement = (
+                select(AccessGrant)
+                .where(AccessGrant.revoked_at.is_(None))
+                .order_by(AccessGrant.granted_at)
+            )
+            revocable_accesses = session.scalars(statement).all()
+            return revocable_accesses
+
+        if "it_admin" in user_roles:
+            statement = (
+                select(AccessGrant)
+                .where(AccessGrant.revoked_at.is_(None))
+                .where(AccessGrant.granted_by == user_id)
+                .order_by(AccessGrant.granted_at)
+            )
+            revocable_accesses = session.scalars(statement).all()
+            return revocable_accesses
+
+        raise NotEnoughRightsError
+
+
 def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = None) -> None:
 
     with SessionFactory() as session:
