@@ -22,7 +22,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 get_pending_requests,
                                 reject_by_manager, reject_by_resource_owner,
                                 reject_by_it_admin, get_accesses_for_user,
-                                confirm_access_revoked,
+                                confirm_access_revoked, get_revocable_accesses,
                                 )
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
@@ -489,6 +489,17 @@ def get_pending_requests_for_current_user(user: UserRead = Depends(get_current_u
 @grantavik.get('/access/grants/me')
 def get_granted_accesses_for_user(user: UserRead = Depends(get_current_user)):
     return get_accesses_for_user(user.id)
+
+
+@grantavik.get('/access/grants/revocable')
+def get_revocable_accesses_endpoint(user: UserRead = Depends(get_current_user)):
+    try:
+        return get_revocable_accesses(user.id)
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be it_admin or global head to revoke"
+        ) from error
 
 
 @grantavik.patch('/access/revoke/{access_id}', status_code=204)
