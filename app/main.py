@@ -14,7 +14,7 @@ from app.users.services import (get_user_by_id, get_user_by_username, get_user_r
                                 can_create_user_with_role, create_user_with_role,
                                 change_temporary_password, get_role_by_name, assign_role,
                                 create_resource, user_itadmin_or_gh_check, get_resources,
-                                create_request_for_myself,
+                                create_request_for_myself, create_request_for_smb,
                                 get_recipient_requests, get_requester_requests,
                                 set_user_manager, approve_by_manager,
                                 change_resource_owner, approve_by_resource_owner,
@@ -33,7 +33,8 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
                                 InvalidITAdminError, NotEnoughRightsError,
                                 AccessGrantNotFoundError, InvalidReasonError,
-                                AccessAlreadyRevokedError,
+                                AccessAlreadyRevokedError, AccessRequestCreateForSmb,
+                                RequesterAndRecipientSameError
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -219,13 +220,45 @@ def add_resource_to_db(
 def create_access_request(
     request: AccessRequestCreate,
     creator: UserRead = Depends(get_current_user)
-    ):
+):
     try:
         new_request_id = create_request_for_myself(request, creator.id)
     except ResourceNotFoundError as error:
         raise HTTPException(status_code=404, detail="resource not found") from error
     except InvalidManagerError as error:
         raise HTTPException(status_code=409, detail="you don't have manager") from error
+
+    return {"id": new_request_id}
+
+
+@grantavik.post('/access/request', status_code=201)
+def create_access_request_for_smb(
+    request: AccessRequestCreateForSmb,
+    creator: UserRead = Depends(get_current_user)
+):
+    try:
+        new_request_id = create_request_for_smb(request, creator.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be users manager to create request"
+            ) from error
+
+    except RequesterAndRecipientSameError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="can't create request for yourself, try another way"
+        ) from error
+
+    except ResourceNotFoundError as error:
+        raise HTTPException(status_code=404, detail="resource not found") from error
+
+    except IncorrectUserIDError as error:
+        raise HTTPException(status_code=404, detail="user not found") from error
+
+    except InvalidManagerError as error:
+        raise HTTPException(status_code=403, detail="you are not users manager") from error
 
     return {"id": new_request_id}
 
