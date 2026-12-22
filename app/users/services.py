@@ -472,6 +472,7 @@ def create_request_for_smb(request: AccessRequestCreateForSmb, creator_id: int) 
         )
 
         session.add(access_request)
+        session.flush()
         add_approval_in_session(session, request.reason, "manager", access_request.id, creator_id)
         session.commit()
         return access_request.id
