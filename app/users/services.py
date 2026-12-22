@@ -414,14 +414,17 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
     resource_check = get_resource_name_by_id(request.resource_id)
     if resource_check is None:
         raise ResourceNotFoundError
-
-    user_roles = get_user_role_names(creator_id)
-    if "manager" in user_roles:
-        request_status = STATUS_2
-    else:
-        request_status = STATUS_1
-
     with SessionFactory() as session:
+        user_roles = get_user_role_names(creator_id)
+        if "manager" in user_roles:
+            request_status = STATUS_2
+        else:
+            request_status = STATUS_1
+            statement = select(User).where(User.id == creator_id)
+            user = session.scalar(statement)
+            if user.manager_id is None:
+                raise InvalidManagerError
+
         access_request = AccessRequest(
             resource_id=request.resource_id,
             reason=request.reason,

@@ -224,6 +224,8 @@ def create_access_request(
         new_request_id = create_request_for_myself(request, creator.id)
     except ResourceNotFoundError as error:
         raise HTTPException(status_code=404, detail="resource not found") from error
+    except InvalidManagerError as error:
+        raise HTTPException(status_code=409, detail="you don't have manager") from error
 
     return {"id": new_request_id}
 
