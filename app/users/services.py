@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.users.schemas import (UserLogin, UserRead,
                                ChangeTemporaryPasswordRequest, RoleRead,
                                ResourceCreate, AccessRequestCreate,
-                               ChangeResourceOwner,
+                               ChangeResourceOwner, AccessRequestCreateForSmb,
                                )
 
 from app.users.passwords import hash_password, verify_password
@@ -76,6 +76,9 @@ class ResourceNotFoundError(Exception):
     pass
 
 class InvalidReasonError(Exception):
+    pass
+
+class RequesterAndRecipientSameError(Exception):
     pass
 
 
@@ -414,6 +417,7 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
     resource_check = get_resource_name_by_id(request.resource_id)
     if resource_check is None:
         raise ResourceNotFoundError
+
     with SessionFactory() as session:
         user_roles = get_user_role_names(creator_id)
         if "manager" in user_roles:
@@ -435,6 +439,40 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         )
 
         session.add(access_request)
+        session.commit()
+        return access_request.id
+
+
+def create_request_for_smb(request: AccessRequestCreateForSmb, creator_id: int) -> int:
+
+    user_roles = get_user_role_names(creator_id)
+    if "manager" not in user_roles:
+        raise NotEnoughRightsError
+    if request.user_id == creator_id:
+        raise RequesterAndRecipientSameError
+    resource_check = get_resource_name_by_id(request.resource_id)
+    if resource_check is None:
+        raise ResourceNotFoundError
+
+    with SessionFactory() as session:
+        statement = select(User).where(User.id == request.user_id)
+        user = session.scalar(statement)
+        if user is None:
+            raise IncorrectUserIDError
+        if user.manager_id != creator_id:
+            raise InvalidManagerError
+
+        access_request = AccessRequest(
+            resource_id=request.resource_id,
+            reason=request.reason,
+            duration_days=request.duration_days,
+            status=STATUS_2,
+            requester_id=creator_id,
+            recipient_id=request.user_id,
+        )
+
+        session.add(access_request)
+        add_approval_in_session(session, request.reason, "manager", access_request.id, creator_id)
         session.commit()
         return access_request.id
 

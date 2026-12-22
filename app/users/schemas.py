@@ -84,6 +84,18 @@ class AccessRequestCreate(BaseModel):
     duration_days: int = Field(default=90, gt=0, le=365)
 
 
+class AccessRequestCreateForSmb(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    
+    user_id: int
+
+    resource_id: int
+
+    reason: str = Field(min_length=10)
+
+    duration_days: int = Field(default=90, gt=0, le=365)
+
+
 class DecisionReason(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
