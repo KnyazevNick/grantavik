@@ -872,30 +872,41 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
         ]
 
 
-def get_revocable_accesses(user_id: int):
+def get_revocable_accesses(user_id: int) -> list[dict]:
+    user_roles = get_user_role_names(user_id)
+    is_global_head = "global_head" in user_roles
+
+    if not is_global_head and "it_admin" not in user_roles:
+        raise NotEnoughRightsError
 
     with SessionFactory() as session:
-        user_roles = get_user_role_names(user_id)
-        if "global_head" in user_roles:
-            statement = (
-                select(AccessGrant)
-                .where(AccessGrant.revoked_at.is_(None))
-                .order_by(AccessGrant.granted_at)
-            )
-            revocable_accesses = session.scalars(statement).all()
-            return revocable_accesses
+        statement = (
+            select(AccessGrant, Resource.name, User.username)
+            .select_from(AccessGrant)
+            .join(AccessRequest, AccessRequest.id == AccessGrant.request_id)
+            .join(Resource, Resource.id == AccessRequest.resource_id)
+            .join(User, User.id == AccessRequest.recipient_id)
+            .where(AccessGrant.revoked_at.is_(None))
+            .order_by(AccessGrant.granted_at)
+        )
 
-        if "it_admin" in user_roles:
-            statement = (
-                select(AccessGrant)
-                .where(AccessGrant.revoked_at.is_(None))
-                .where(AccessGrant.granted_by == user_id)
-                .order_by(AccessGrant.granted_at)
-            )
-            revocable_accesses = session.scalars(statement).all()
-            return revocable_accesses
+        if not is_global_head:
+            statement = statement.where(AccessGrant.granted_by == user_id)
 
-        raise NotEnoughRightsError
+        revocable_accesses = session.execute(statement).all()
+
+        return [
+            {
+                "id": access.id,
+                "request_id": access.request_id,
+                "granted_by": access.granted_by,
+                "granted_at": access.granted_at,
+                "expires_at": access.expires_at,
+                "resource_name": resource_name,
+                "recipient_username": recipient_username,
+            }
+            for access, resource_name, recipient_username in revocable_accesses
+        ]
 
 
 def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = None) -> None:
