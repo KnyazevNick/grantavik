@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreated,
                                TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
-                               AccessRequestCreate,
+                               AccessRequestCreate, AccessRequestCreated,
                                SetManagerRequest,
                                SetOwnerRequest, ChangeResourceOwner, DecisionReason,
                                )
@@ -216,7 +216,7 @@ def add_resource_to_db(
         raise HTTPException(status_code=404, detail="resource owner has incorrect ID") from error
 
 
-@grantavik.post('/access/request/myself', status_code=201)
+@grantavik.post('/access/request/myself', status_code=201, response_model=AccessRequestCreated)
 def create_access_request(
     request: AccessRequestCreate,
     creator: UserRead = Depends(get_current_user)
@@ -231,7 +231,7 @@ def create_access_request(
     return {"id": new_request_id}
 
 
-@grantavik.post('/access/request', status_code=201)
+@grantavik.post('/access/request', status_code=201, response_model=AccessRequestCreated)
 def create_access_request_for_smb(
     request: AccessRequestCreateForSmb,
     creator: UserRead = Depends(get_current_user)
