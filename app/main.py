@@ -8,6 +8,7 @@ from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreat
                                AccessRequestCreate, AccessRequestCreated,
                                SetManagerRequest,
                                SetOwnerRequest, ChangeResourceOwner, DecisionReason,
+                               CurrentUserRead,
                                )
 from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
                                 check_user,
@@ -50,7 +51,6 @@ def health():
     return {"status": "ok"}
 
 
-@grantavik.get('/auth/me')
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> UserRead:
@@ -81,6 +81,13 @@ def get_current_user(
             )
 
     return user
+
+
+@grantavik.get('/auth/me')
+def get_my_profile(user: UserRead = Depends(get_current_user)) -> CurrentUserRead:
+    user_roles = get_user_role_names(user.id)
+
+    return CurrentUserRead(id=user.id, username=user.username, roles=user_roles)
 
 
 @grantavik.get('/user/getuserbyid')

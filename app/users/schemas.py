@@ -34,6 +34,11 @@ class UserRead(BaseModel):
     username: str
 
 
+class CurrentUserRead(BaseModel):
+    id: int
+    username: str
+    roles:list[str]
+
 class RoleRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
