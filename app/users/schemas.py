@@ -86,7 +86,7 @@ class AccessRequestCreate(BaseModel):
 
 class AccessRequestCreateForSmb(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    
+
     user_id: int
 
     resource_id: int
@@ -104,3 +104,7 @@ class DecisionReason(BaseModel):
 
 class SetManagerRequest(BaseModel):
     manager_id: int
+
+
+class AccessRequestCreated(BaseModel):
+    id: int
