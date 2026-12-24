@@ -3,27 +3,33 @@ import secrets
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreated,
-                               TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
-                               AccessRequestCreate,
-                               SetManagerRequest,
-                               SetOwnerRequest, ChangeResourceOwner, DecisionReason,
-                               )
-from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
-                                check_user,
-                                can_create_user_with_role, create_user_with_role,
-                                change_temporary_password, get_role_by_name, assign_role,
-                                create_resource, user_itadmin_or_gh_check, get_resources,
-                                create_request_for_myself,
-                                get_recipient_requests, get_requester_requests,
-                                set_user_manager, approve_by_manager,
-                                change_resource_owner, approve_by_resource_owner,
-                                confirm_access_granted, get_request_decisions,
-                                get_pending_requests,
-                                reject_by_manager, reject_by_resource_owner,
-                                reject_by_it_admin, get_accesses_for_user,
-                                confirm_access_revoked, get_revocable_accesses,
-                                )
+from app.users.schemas import (
+    UserRead, UserLogin, CreateUserRequest, UserCreated,
+    TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
+    AccessRequestCreate, AccessRequestCreated,
+    SetManagerRequest,
+    SetOwnerRequest, ChangeResourceOwner, DecisionReason,
+    CurrentUserRead,
+)
+
+from app.users.services import (
+    get_user_by_id, get_user_by_username, get_user_role_names,
+    check_user,
+    can_create_user_with_role, create_user_with_role,
+    change_temporary_password, get_role_by_name, assign_role,
+    create_resource, user_itadmin_or_gh_check, get_resources,
+    create_request_for_myself, create_request_for_smb,
+    get_recipient_requests, get_requester_requests,
+    set_user_manager, approve_by_manager,
+    change_resource_owner, approve_by_resource_owner,
+    confirm_access_granted, get_request_decisions,
+    get_pending_requests,
+    reject_by_manager, reject_by_resource_owner,
+    reject_by_it_admin, get_accesses_for_user,
+    confirm_access_revoked, get_revocable_accesses,
+    get_subordinates_for_manager, get_managers
+)
+
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
                                 IncorrectUserIDError, ResourceNotFoundError,
@@ -33,7 +39,8 @@ from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequire
                                 CanNotApproveAnothersRequestError, InvalidResourceOwnerError,
                                 InvalidITAdminError, NotEnoughRightsError,
                                 AccessGrantNotFoundError, InvalidReasonError,
-                                AccessAlreadyRevokedError,
+                                AccessAlreadyRevokedError, AccessRequestCreateForSmb,
+                                RequesterAndRecipientSameError
                                 )
 from app.users.token import create_access_token, decode_access_token
 
@@ -49,7 +56,6 @@ def health():
     return {"status": "ok"}
 
 
-@grantavik.get('/auth/me')
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> UserRead:
@@ -80,6 +86,13 @@ def get_current_user(
             )
 
     return user
+
+
+@grantavik.get('/auth/me')
+def get_my_profile(user: UserRead = Depends(get_current_user)) -> CurrentUserRead:
+    user_roles = get_user_role_names(user.id)
+
+    return CurrentUserRead(id=user.id, username=user.username, roles=user_roles)
 
 
 @grantavik.get('/user/getuserbyid')
@@ -215,15 +228,49 @@ def add_resource_to_db(
         raise HTTPException(status_code=404, detail="resource owner has incorrect ID") from error
 
 
-@grantavik.post('/access/request/myself', status_code=201)
+@grantavik.post('/access/request/myself', status_code=201, response_model=AccessRequestCreated)
 def create_access_request(
     request: AccessRequestCreate,
     creator: UserRead = Depends(get_current_user)
-    ):
+):
     try:
         new_request_id = create_request_for_myself(request, creator.id)
     except ResourceNotFoundError as error:
         raise HTTPException(status_code=404, detail="resource not found") from error
+    except InvalidManagerError as error:
+        raise HTTPException(status_code=409, detail="you don't have manager") from error
+
+    return {"id": new_request_id}
+
+
+@grantavik.post('/access/request', status_code=201, response_model=AccessRequestCreated)
+def create_access_request_for_smb(
+    request: AccessRequestCreateForSmb,
+    creator: UserRead = Depends(get_current_user)
+):
+    try:
+        new_request_id = create_request_for_smb(request, creator.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you must be users manager to create request"
+            ) from error
+
+    except RequesterAndRecipientSameError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="can't create request for yourself, try another way"
+        ) from error
+
+    except ResourceNotFoundError as error:
+        raise HTTPException(status_code=404, detail="resource not found") from error
+
+    except IncorrectUserIDError as error:
+        raise HTTPException(status_code=404, detail="user not found") from error
+
+    except InvalidManagerError as error:
+        raise HTTPException(status_code=403, detail="you are not users manager") from error
 
     return {"id": new_request_id}
 
@@ -233,6 +280,18 @@ def get_users_requests(user: UserRead = Depends(get_current_user)):
     requests_recipient = get_recipient_requests(user.id)
     requests_requester = get_requester_requests(user.id)
     return {"recipient": requests_recipient, "requester": requests_requester}
+
+
+@grantavik.get('/users/managets')
+def get_all_managers(user: UserRead = Depends(get_current_user)):
+    try:
+        return get_managers(user.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you don't have it_admin or global_head role"
+        ) from error
 
 
 @grantavik.patch('/users/{user_id}/manager', status_code=204)
@@ -269,6 +328,15 @@ def assign_manager_to_user(
             status_code=400,
             detail="manager can not have manager"
         ) from error
+
+
+@grantavik.get('/users/me/subordinates')
+def get_my_subordinates(user: UserRead = Depends(get_current_user)) -> list[UserRead]:
+    try:
+        return get_subordinates_for_manager(user.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(status_code=403, detail="manager role required") from error
 
 
 @grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)

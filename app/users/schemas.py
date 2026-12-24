@@ -34,6 +34,11 @@ class UserRead(BaseModel):
     username: str
 
 
+class CurrentUserRead(BaseModel):
+    id: int
+    username: str
+    roles:list[str]
+
 class RoleRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -84,6 +89,18 @@ class AccessRequestCreate(BaseModel):
     duration_days: int = Field(default=90, gt=0, le=365)
 
 
+class AccessRequestCreateForSmb(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    user_id: int
+
+    resource_id: int
+
+    reason: str = Field(min_length=10)
+
+    duration_days: int = Field(default=90, gt=0, le=365)
+
+
 class DecisionReason(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -92,3 +109,7 @@ class DecisionReason(BaseModel):
 
 class SetManagerRequest(BaseModel):
     manager_id: int
+
+
+class AccessRequestCreated(BaseModel):
+    id: int

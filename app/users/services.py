@@ -5,16 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.users.schemas import (UserLogin, UserRead,
-                               ChangeTemporaryPasswordRequest, RoleRead,
-                               ResourceCreate, AccessRequestCreate,
-                               ChangeResourceOwner,
-                               )
+from app.users.schemas import (
+    UserLogin, UserRead, ChangeTemporaryPasswordRequest, RoleRead,
+    ResourceCreate, AccessRequestCreate, ChangeResourceOwner,
+    AccessRequestCreateForSmb,
+)
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import (User, Role, UserRole, Resource,
-                              AccessRequest, RequestDecision, AccessGrant,
-                              )
+from app.users.models import (
+    User, Role, UserRole, Resource, AccessRequest, RequestDecision, AccessGrant,
+)
 
 from app.db import SessionFactory
 from app.config import settings
@@ -76,6 +76,9 @@ class ResourceNotFoundError(Exception):
     pass
 
 class InvalidReasonError(Exception):
+    pass
+
+class RequesterAndRecipientSameError(Exception):
     pass
 
 
@@ -415,13 +418,17 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
     if resource_check is None:
         raise ResourceNotFoundError
 
-    user_roles = get_user_role_names(creator_id)
-    if "manager" in user_roles:
-        request_status = STATUS_2
-    else:
-        request_status = STATUS_1
-
     with SessionFactory() as session:
+        user_roles = get_user_role_names(creator_id)
+        if "manager" in user_roles:
+            request_status = STATUS_2
+        else:
+            request_status = STATUS_1
+            statement = select(User).where(User.id == creator_id)
+            user = session.scalar(statement)
+            if user.manager_id is None:
+                raise InvalidManagerError
+
         access_request = AccessRequest(
             resource_id=request.resource_id,
             reason=request.reason,
@@ -432,6 +439,56 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         )
 
         session.add(access_request)
+        session.commit()
+        return access_request.id
+
+
+def get_subordinates_for_manager(manager_id: int) -> list[UserRead]:
+
+    user_roles = get_user_role_names(manager_id)
+    if "manager" not in user_roles:
+        raise NotEnoughRightsError
+
+    with SessionFactory() as session:
+        statement = select(User).where(User.manager_id == manager_id)
+        subordinates = session.scalars(statement).all()
+        scheme_models = []
+        for subordinate in subordinates:
+            scheme_models.append(UserRead.model_validate(subordinate))
+        return scheme_models
+
+
+def create_request_for_smb(request: AccessRequestCreateForSmb, creator_id: int) -> int:
+
+    user_roles = get_user_role_names(creator_id)
+    if "manager" not in user_roles:
+        raise NotEnoughRightsError
+    if request.user_id == creator_id:
+        raise RequesterAndRecipientSameError
+    resource_check = get_resource_name_by_id(request.resource_id)
+    if resource_check is None:
+        raise ResourceNotFoundError
+
+    with SessionFactory() as session:
+        statement = select(User).where(User.id == request.user_id)
+        user = session.scalar(statement)
+        if user is None:
+            raise IncorrectUserIDError
+        if user.manager_id != creator_id:
+            raise InvalidManagerError
+
+        access_request = AccessRequest(
+            resource_id=request.resource_id,
+            reason=request.reason,
+            duration_days=request.duration_days,
+            status=STATUS_2,
+            requester_id=creator_id,
+            recipient_id=request.user_id,
+        )
+
+        session.add(access_request)
+        session.flush()
+        add_approval_in_session(session, request.reason, "manager", access_request.id, creator_id)
         session.commit()
         return access_request.id
 
@@ -719,6 +776,25 @@ def get_requester_requests(user_id: int) -> list:
         return session.scalars(statement).all()
 
 
+def get_managers(user_id: int) -> list[UserRead]:
+
+    can_get = user_itadmin_or_gh_check(get_user_role_names(user_id))
+    if can_get is False:
+        raise NotEnoughRightsError
+
+    with SessionFactory() as session:
+        statement = (
+            select(User)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == "manager")
+        )
+        managers = session.scalars(statement).all()
+        scheme_models = []
+        for manager in managers:
+            scheme_models.append(UserRead.model_validate(manager))
+
+
 def set_user_manager(user_id, manager_id):
 
     if user_id == manager_id:
@@ -830,30 +906,41 @@ def get_accesses_for_user(user_id: int) -> list[dict]:
         ]
 
 
-def get_revocable_accesses(user_id: int):
+def get_revocable_accesses(user_id: int) -> list[dict]:
+    user_roles = get_user_role_names(user_id)
+    is_global_head = "global_head" in user_roles
+
+    if not is_global_head and "it_admin" not in user_roles:
+        raise NotEnoughRightsError
 
     with SessionFactory() as session:
-        user_roles = get_user_role_names(user_id)
-        if "global_head" in user_roles:
-            statement = (
-                select(AccessGrant)
-                .where(AccessGrant.revoked_at.is_(None))
-                .order_by(AccessGrant.granted_at)
-            )
-            revocable_accesses = session.scalars(statement).all()
-            return revocable_accesses
+        statement = (
+            select(AccessGrant, Resource.name, User.username)
+            .select_from(AccessGrant)
+            .join(AccessRequest, AccessRequest.id == AccessGrant.request_id)
+            .join(Resource, Resource.id == AccessRequest.resource_id)
+            .join(User, User.id == AccessRequest.recipient_id)
+            .where(AccessGrant.revoked_at.is_(None))
+            .order_by(AccessGrant.granted_at)
+        )
 
-        if "it_admin" in user_roles:
-            statement = (
-                select(AccessGrant)
-                .where(AccessGrant.revoked_at.is_(None))
-                .where(AccessGrant.granted_by == user_id)
-                .order_by(AccessGrant.granted_at)
-            )
-            revocable_accesses = session.scalars(statement).all()
-            return revocable_accesses
+        if not is_global_head:
+            statement = statement.where(AccessGrant.granted_by == user_id)
 
-        raise NotEnoughRightsError
+        revocable_accesses = session.execute(statement).all()
+
+        return [
+            {
+                "id": access.id,
+                "request_id": access.request_id,
+                "granted_by": access.granted_by,
+                "granted_at": access.granted_at,
+                "expires_at": access.expires_at,
+                "resource_name": resource_name,
+                "recipient_username": recipient_username,
+            }
+            for access, resource_name, recipient_username in revocable_accesses
+        ]
 
 
 def confirm_access_revoked(access_id: int, user_id: int, reason: str | None = None) -> None:
