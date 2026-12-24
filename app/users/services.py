@@ -443,6 +443,21 @@ def create_request_for_myself(request: AccessRequestCreate, creator_id: int) -> 
         return access_request.id
 
 
+def get_subordinates_for_manager(manager_id: int) -> list[UserRead]:
+
+    user_roles = get_user_role_names(manager_id)
+    if "manager" not in user_roles:
+        raise NotEnoughRightsError
+
+    with SessionFactory() as session:
+        statement = select(User).where(User.manager_id == manager_id)
+        subordinates = session.scalars(statement).all()
+        scheme_models = []
+        for subordinate in subordinates:
+            scheme_models.append(UserRead.model_validate(subordinate))
+        return scheme_models
+
+
 def create_request_for_smb(request: AccessRequestCreateForSmb, creator_id: int) -> int:
 
     user_roles = get_user_role_names(creator_id)
