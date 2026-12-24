@@ -318,6 +318,15 @@ def assign_manager_to_user(
         ) from error
 
 
+@grantavik.get('/users/me/subordinates')
+def get_my_subordinates(user: UserRead = Depends(get_current_user)) -> list[UserRead]:
+    try:
+        return get_subordinates_for_manager(user.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(status_code=403, detail="manager role required") from error
+
+
 @grantavik.post('/access/request/{request_id}/approve/manager', status_code=204)
 def approve_request_by_manager(
     request_id: int,
