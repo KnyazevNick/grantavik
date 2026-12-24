@@ -3,28 +3,33 @@ import secrets
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.users.schemas import (UserRead, UserLogin, CreateUserRequest, UserCreated,
-                               TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
-                               AccessRequestCreate, AccessRequestCreated,
-                               SetManagerRequest,
-                               SetOwnerRequest, ChangeResourceOwner, DecisionReason,
-                               CurrentUserRead,
-                               )
-from app.users.services import (get_user_by_id, get_user_by_username, get_user_role_names,
-                                check_user,
-                                can_create_user_with_role, create_user_with_role,
-                                change_temporary_password, get_role_by_name, assign_role,
-                                create_resource, user_itadmin_or_gh_check, get_resources,
-                                create_request_for_myself, create_request_for_smb,
-                                get_recipient_requests, get_requester_requests,
-                                set_user_manager, approve_by_manager,
-                                change_resource_owner, approve_by_resource_owner,
-                                confirm_access_granted, get_request_decisions,
-                                get_pending_requests,
-                                reject_by_manager, reject_by_resource_owner,
-                                reject_by_it_admin, get_accesses_for_user,
-                                confirm_access_revoked, get_revocable_accesses,
-                                )
+from app.users.schemas import (
+    UserRead, UserLogin, CreateUserRequest, UserCreated,
+    TokenRead, ChangeTemporaryPasswordRequest, ResourceCreate,
+    AccessRequestCreate, AccessRequestCreated,
+    SetManagerRequest,
+    SetOwnerRequest, ChangeResourceOwner, DecisionReason,
+    CurrentUserRead,
+)
+
+from app.users.services import (
+    get_user_by_id, get_user_by_username, get_user_role_names,
+    check_user,
+    can_create_user_with_role, create_user_with_role,
+    change_temporary_password, get_role_by_name, assign_role,
+    create_resource, user_itadmin_or_gh_check, get_resources,
+    create_request_for_myself, create_request_for_smb,
+    get_recipient_requests, get_requester_requests,
+    set_user_manager, approve_by_manager,
+    change_resource_owner, approve_by_resource_owner,
+    confirm_access_granted, get_request_decisions,
+    get_pending_requests,
+    reject_by_manager, reject_by_resource_owner,
+    reject_by_it_admin, get_accesses_for_user,
+    confirm_access_revoked, get_revocable_accesses,
+    get_subordinates_for_manager
+)
+
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
                                 RoleAlreadyAssignedError, ResourceAlreadyExistsError,
                                 IncorrectUserIDError, ResourceNotFoundError,

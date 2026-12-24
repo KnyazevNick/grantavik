@@ -5,16 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.users.schemas import (UserLogin, UserRead,
-                               ChangeTemporaryPasswordRequest, RoleRead,
-                               ResourceCreate, AccessRequestCreate,
-                               ChangeResourceOwner, AccessRequestCreateForSmb,
-                               )
+from app.users.schemas import (
+    UserLogin, UserRead, ChangeTemporaryPasswordRequest, RoleRead,
+    ResourceCreate, AccessRequestCreate, ChangeResourceOwner,
+    AccessRequestCreateForSmb,
+)
 
 from app.users.passwords import hash_password, verify_password
-from app.users.models import (User, Role, UserRole, Resource,
-                              AccessRequest, RequestDecision, AccessGrant,
-                              )
+from app.users.models import (
+    User, Role, UserRole, Resource, AccessRequest, RequestDecision, AccessGrant,
+)
 
 from app.db import SessionFactory
 from app.config import settings
