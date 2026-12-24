@@ -27,7 +27,7 @@ from app.users.services import (
     reject_by_manager, reject_by_resource_owner,
     reject_by_it_admin, get_accesses_for_user,
     confirm_access_revoked, get_revocable_accesses,
-    get_subordinates_for_manager
+    get_subordinates_for_manager, get_managers
 )
 
 from app.users.services import (UsernameAlreadyTakenError, PasswordChangeRequiredError,
@@ -280,6 +280,18 @@ def get_users_requests(user: UserRead = Depends(get_current_user)):
     requests_recipient = get_recipient_requests(user.id)
     requests_requester = get_requester_requests(user.id)
     return {"recipient": requests_recipient, "requester": requests_requester}
+
+
+@grantavik.get('/users/managets')
+def get_all_managers(user: UserRead = Depends(get_current_user)):
+    try:
+        return get_managers(user.id)
+
+    except NotEnoughRightsError as error:
+        raise HTTPException(
+            status_code=403,
+            detail="you don't have it_admin or global_head role"
+        ) from error
 
 
 @grantavik.patch('/users/{user_id}/manager', status_code=204)

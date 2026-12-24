@@ -776,6 +776,25 @@ def get_requester_requests(user_id: int) -> list:
         return session.scalars(statement).all()
 
 
+def get_managers(user_id: int) -> list[UserRead]:
+
+    can_get = user_itadmin_or_gh_check(get_user_role_names(user_id))
+    if can_get is False:
+        raise NotEnoughRightsError
+
+    with SessionFactory() as session:
+        statement = (
+            select(User)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == "manager")
+        )
+        managers = session.scalars(statement).all()
+        scheme_models = []
+        for manager in managers:
+            scheme_models.append(UserRead.model_validate(manager))
+
+
 def set_user_manager(user_id, manager_id):
 
     if user_id == manager_id:
