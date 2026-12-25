@@ -887,14 +887,31 @@ def get_pending_resource_owner_requests(
     ]
 
 
-def get_pending_it_admin_requests(session: Session):
-
+def get_pending_it_admin_requests(session: Session) -> list[dict[str, int | str]]:
     statement = (
-        select(AccessRequest)
+        select(AccessRequest, Resource.name, User.username)
+        .select_from(AccessRequest)
+        .join(Resource, Resource.id == AccessRequest.resource_id)
+        .join(User, User.id == AccessRequest.recipient_id)
         .where(AccessRequest.status == STATUS_3)
     )
-    requests = session.scalars(statement).all()
-    return requests
+
+    rows = session.execute(statement).all()
+
+    return [
+        {
+            "id": request.id,
+            "resource_id": request.resource_id,
+            "reason": request.reason,
+            "duration_days": request.duration_days,
+            "status": request.status,
+            "requester_id": request.requester_id,
+            "recipient_id": request.recipient_id,
+            "resource_name": resource_name,
+            "recipient_username": recipient_username,
+        }
+        for request, resource_name, recipient_username in rows
+    ]
 
 
 def get_pending_requests(user_id: int):
