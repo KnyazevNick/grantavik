@@ -282,8 +282,8 @@ def get_users_requests(user: UserRead = Depends(get_current_user)):
     return {"recipient": requests_recipient, "requester": requests_requester}
 
 
-@grantavik.get('/users/managets')
-def get_all_managers(user: UserRead = Depends(get_current_user)):
+@grantavik.get('/users/managers')
+def get_all_managers(user: UserRead = Depends(get_current_user)) -> list[UserRead]:
     try:
         return get_managers(user.id)
 

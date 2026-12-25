@@ -794,6 +794,8 @@ def get_managers(user_id: int) -> list[UserRead]:
         for manager in managers:
             scheme_models.append(UserRead.model_validate(manager))
 
+        return scheme_models
+
 
 def set_user_manager(user_id, manager_id):
 
@@ -819,42 +821,97 @@ def set_user_manager(user_id, manager_id):
 
 
 #
-def get_pending_manager_requests(session: Session, user_id: int):
-
+def get_pending_manager_requests(
+    session: Session,
+    user_id: int,
+) -> list[dict[str, int | str]]:
     statement = (
-        select(AccessRequest)
-        .join(User, AccessRequest.recipient_id == User.id)
+        select(AccessRequest, Resource.name, User.username)
+        .select_from(AccessRequest)
+        .join(User, User.id == AccessRequest.recipient_id)
+        .join(Resource, Resource.id == AccessRequest.resource_id)
         .where(
             User.manager_id == user_id,
             AccessRequest.status == STATUS_1,
         )
     )
-    requests = session.scalars(statement).all()
-    return requests
+
+    rows = session.execute(statement).all()
+
+    return [
+        {
+            "id": request.id,
+            "resource_id": request.resource_id,
+            "reason": request.reason,
+            "duration_days": request.duration_days,
+            "status": request.status,
+            "requester_id": request.requester_id,
+            "recipient_id": request.recipient_id,
+            "resource_name": resource_name,
+            "recipient_username": recipient_username,
+        }
+        for request, resource_name, recipient_username in rows
+    ]
 
 
-def get_pending_resource_owner_requests(session: Session, user_id: int):
-
+def get_pending_resource_owner_requests(
+    session: Session,
+    user_id: int,
+) -> list[dict[str, int | str]]:
     statement = (
-        select(AccessRequest)
-        .join(Resource, AccessRequest.resource_id == Resource.id)
+        select(AccessRequest, Resource.name, User.username)
+        .select_from(AccessRequest)
+        .join(Resource, Resource.id == AccessRequest.resource_id)
+        .join(User, User.id == AccessRequest.recipient_id)
         .where(
             Resource.owner_id == user_id,
             AccessRequest.status == STATUS_2,
         )
     )
-    requests = session.scalars(statement).all()
-    return requests
+
+    rows = session.execute(statement).all()
+
+    return [
+        {
+            "id": request.id,
+            "resource_id": request.resource_id,
+            "reason": request.reason,
+            "duration_days": request.duration_days,
+            "status": request.status,
+            "requester_id": request.requester_id,
+            "recipient_id": request.recipient_id,
+            "resource_name": resource_name,
+            "recipient_username": recipient_username,
+        }
+        for request, resource_name, recipient_username in rows
+    ]
 
 
-def get_pending_it_admin_requests(session: Session):
-
+def get_pending_it_admin_requests(session: Session) -> list[dict[str, int | str]]:
     statement = (
-        select(AccessRequest)
+        select(AccessRequest, Resource.name, User.username)
+        .select_from(AccessRequest)
+        .join(Resource, Resource.id == AccessRequest.resource_id)
+        .join(User, User.id == AccessRequest.recipient_id)
         .where(AccessRequest.status == STATUS_3)
     )
-    requests = session.scalars(statement).all()
-    return requests
+
+    rows = session.execute(statement).all()
+
+    return [
+        {
+            "id": request.id,
+            "resource_id": request.resource_id,
+            "reason": request.reason,
+            "duration_days": request.duration_days,
+            "status": request.status,
+            "requester_id": request.requester_id,
+            "recipient_id": request.recipient_id,
+            "resource_name": resource_name,
+            "recipient_username": recipient_username,
+        }
+        for request, resource_name, recipient_username in rows
+    ]
 
 
 def get_pending_requests(user_id: int):
