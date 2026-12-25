@@ -794,6 +794,8 @@ def get_managers(user_id: int) -> list[UserRead]:
         for manager in managers:
             scheme_models.append(UserRead.model_validate(manager))
 
+        return scheme_models
+
 
 def set_user_manager(user_id, manager_id):
 
